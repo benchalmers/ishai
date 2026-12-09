@@ -1,0 +1,22 @@
+{
+  "name": "@cliai/config",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@hconfig/core": "github:benchalmers/hconfig#path:packages/core",
+    "effect": "^3.15.0",
+    "zod": "^3.24.2"
+  }
+}

@@ -1,0 +1,394 @@
+import type { Command } from "commander";
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { promisify } from "node:util";
+import {
+  createConfigArea,
+  loadConfig,
+  loadSecrets,
+  resolveSecret,
+} from "@cliai/config";
+import {
+  createCliaiKernel,
+  runAgentLoop,
+  type AgentEvent,
+  type CliaiPlugin,
+} from "@cliai/core";
+import {
+  buildEnvSummary,
+  discoverAgentsMd,
+  discoverSkills,
+  formatAgentsMd,
+  generateSkillsPrompt,
+  renderSystemPrompt,
+} from "@cliai/prompts";
+import {
+  createLlmInvoker,
+  createProviderRegistry,
+  resolveProviderAndModel,
+  streamCatCompletion,
+} from "@cliai/providers";
+import {
+  appendNode,
+  clearAbortSignal,
+  consumeSteering,
+  createSession,
+  createSessionStore,
+  getBranchHistory,
+  getLastSession,
+  getSessionMeta,
+  hasAbortSignal,
+  nodesToChatMessages,
+  setPendingQuestion,
+} from "@cliai/session";
+import { createBuiltinTools, evaluateToolPolicy } from "@cliai/tools";
+import { createTerminalQuestionUi, promptToolApproval } from "@cliai/ui";
+import { resolveTextInput } from "../io.js";
+import { CLI_MESSAGES } from "../messages.js";
+import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
+
+const execFileAsync = promisify(execFile);
+
+export const registerRunCommands = (
+  program: Command,
+  deps: CliRuntimeDeps,
+  getGlobals: () => GlobalCliOptions,
+): void => {
+  const openArea = () =>
+    createConfigArea({
+      configDir: getGlobals().config,
+      homeDir: deps.homeDir,
+      env: deps.env,
+    });
+
+  program
+    .command("cat [filename]")
+    .description(CLI_MESSAGES.catDesc)
+    .option("--provider <provider>", "Provider override")
+    .option("--model <model>", "Model override")
+    .option("--system <text>", "Optional system prompt")
+    .option("--json", "Emit JSON output")
+    .action(
+      async (
+        filename: string | undefined,
+        opts: {
+          readonly provider?: string;
+          readonly model?: string;
+          readonly system?: string;
+          readonly json?: boolean;
+        },
+      ) => {
+        const globals = getGlobals();
+        const area = await openArea();
+        const config = await loadConfig(area);
+        const secrets = await loadSecrets(area);
+
+        const prompt = await resolveTextInput(filename, deps.cwd, deps.stdin, {
+          allowLiteralString: false,
+        });
+
+        const selection = resolveProviderAndModel(config, {
+          provider: opts.provider ?? globals.provider,
+          model: opts.model ?? globals.model,
+        });
+        const apiKey = resolveSecret(selection.providerConfig.apiKey, {
+          env: deps.env,
+          secrets,
+        });
+
+        const providerRegistry = createProviderRegistry();
+        const model = providerRegistry.createModel(
+          selection.providerConfig,
+          selection.modelId,
+          apiKey,
+        );
+
+        const useJson = Boolean(opts.json || globals.json);
+        const runner = deps.streamCat ?? streamCatCompletion;
+        const text = await runner({
+          model,
+          prompt,
+          system: opts.system,
+          onTextDelta: (delta) => {
+            if (!useJson) deps.stdout.write(delta);
+          },
+        });
+
+        if (useJson) {
+          deps.stdout.write(
+            `${JSON.stringify(
+              {
+                provider: selection.providerName,
+                model: selection.modelId,
+                text,
+              },
+              null,
+              2,
+            )}\n`,
+          );
+        }
+      },
+    );
+
+  program
+    .command("agent [input]")
+    .description(CLI_MESSAGES.agentDesc)
+    .option("--new", "Start a brand-new session instead of resuming last used")
+    .option("--session <id>", "Target a specific session ID")
+    .option("--from <subid>", "Branch from a specific interaction point subid")
+    .option("--provider <provider>", "Provider override")
+    .option("--model <model>", "Model override")
+    .option("--system <template>", "Inline system prompt template")
+    .option("--system-file <path>", "Load system prompt template from file")
+    .option("--system-raw <text>", "Use raw system prompt without template rendering")
+    .option("--auto", "Auto-approve allowed/ask tools")
+    .option("--readonly", "Restrict tools to read-only operations")
+    .option("--autonomous", "Auto-select 'Let agent decide' on agent questions")
+    .option("--json", "Emit final JSON result")
+    .option("--jsonl", "Emit JSONL event stream")
+    .action(
+      async (
+        inputArg: string | undefined,
+        opts: {
+          readonly new?: boolean;
+          readonly session?: string;
+          readonly from?: string;
+          readonly provider?: string;
+          readonly model?: string;
+          readonly system?: string;
+          readonly systemFile?: string;
+          readonly systemRaw?: string;
+          readonly auto?: boolean;
+          readonly readonly?: boolean;
+          readonly autonomous?: boolean;
+          readonly json?: boolean;
+          readonly jsonl?: boolean;
+        },
+      ) => {
+        const globals = getGlobals();
+        const area = await openArea();
+        const config = await loadConfig(area);
+        const secrets = await loadSecrets(area);
+        const store = createSessionStore(area.stateDir);
+
+        const userInput = await resolveTextInput(inputArg, deps.cwd, deps.stdin, {
+          allowLiteralString: true,
+        });
+
+        // Resume-by-default unless --new is passed
+        const last = await getLastSession(store);
+        const sessionMeta = opts.new
+          ? await createSession(store)
+          : opts.session
+            ? (await getSessionMeta(store, opts.session)) ?? (await createSession(store, opts.session))
+            : last
+              ? (await getSessionMeta(store, last.sessionId)) ?? (await createSession(store, last.sessionId))
+              : await createSession(store);
+
+        const parentSubId = opts.from ?? sessionMeta.headSubId;
+        const branchNodes = await getBranchHistory(store, sessionMeta.sessionId, parentSubId);
+        const history = nodesToChatMessages(branchNodes);
+
+        const selection = resolveProviderAndModel(config, {
+          provider: opts.provider ?? globals.provider,
+          model: opts.model ?? globals.model,
+        });
+        const apiKey = resolveSecret(selection.providerConfig.apiKey, {
+          env: deps.env,
+          secrets,
+        });
+
+        const providerRegistry = createProviderRegistry();
+        const model = providerRegistry.createModel(
+          selection.providerConfig,
+          selection.modelId,
+          apiKey,
+        );
+
+        const kernel = createCliaiKernel({ cwd: deps.cwd });
+
+        const nonInteractive = Boolean(opts.autonomous || !deps.isTTY);
+        const defaultQuestionUi = createTerminalQuestionUi({
+          input: deps.stdin,
+          output: deps.stderr,
+          nonInteractive,
+        });
+
+        const builtinPlugin: CliaiPlugin = {
+          id: "cliai-builtin",
+          version: "0.1.0",
+          activate: ({ services }) => {
+            services.registry.registerQuestionUi(async (prompt) => {
+              if (nonInteractive && config.ui.nonInteractiveQuestionMode === "pause") {
+                await setPendingQuestion(store, sessionMeta.sessionId, {
+                  id: prompt.id ?? `q-${Date.now()}`,
+                  question: prompt.question,
+                  options: [...prompt.options],
+                });
+                return { choice: null, letAgentDecide: true };
+              }
+              return defaultQuestionUi(prompt);
+            });
+
+            const tools = createBuiltinTools({
+              askQuestion: async (prompt) => {
+                const handler = services.registry.getQuestionUi() ?? defaultQuestionUi;
+                return handler(prompt);
+              },
+              runCliai: async (args, runOpts) => {
+                try {
+                  const { stdout, stderr } = await execFileAsync(
+                    process.execPath,
+                    [process.argv[1] ?? "", ...(runOpts.configDir ? ["--config", runOpts.configDir] : []), ...args],
+                    { cwd: runOpts.cwd },
+                  );
+                  return { stdout, stderr, exitCode: 0 };
+                } catch (error) {
+                  const err = error as { stdout?: string; stderr?: string; code?: number };
+                  return {
+                    stdout: err.stdout ?? "",
+                    stderr: err.stderr ?? String(error),
+                    exitCode: typeof err.code === "number" ? err.code : 1,
+                  };
+                }
+              },
+            });
+            tools.forEach((tool) => services.registry.registerTool(tool));
+          },
+        };
+
+        kernel.register(builtinPlugin);
+
+        // Load enabled user plugins from hconfig
+        const enabledPlugins = Object.values(config.plugins).filter((p) => p.enabled);
+        await enabledPlugins.reduce(
+          (chain, entry) =>
+            chain.then(() =>
+              kernel.load(entry.specifier, { options: entry.options }).catch((err) => {
+                if (!globals.quiet) {
+                  deps.stderr.write(`[plugin-warn] failed to load ${entry.specifier}: ${String(err)}\n`);
+                }
+              }),
+            ),
+          Promise.resolve(),
+        );
+
+        await kernel.start();
+
+        try {
+          const systemPrompt = await (async (): Promise<string> => {
+            if (opts.systemRaw) return opts.systemRaw;
+            const template = opts.systemFile
+              ? await readFile(resolve(deps.cwd, opts.systemFile), "utf8")
+              : opts.system ?? config.prompts.systemTemplate;
+
+            const agentsEntries = await discoverAgentsMd({ cwd: deps.cwd, homeDir: deps.homeDir });
+            const skills = await discoverSkills({ cwd: deps.cwd, homeDir: deps.homeDir });
+
+            const customVarEntries = await Promise.all(
+              Object.entries(kernel.registry.listPromptVariables()).map(
+                async ([key, resolver]) => [
+                  key,
+                  await resolver({ cwd: deps.cwd, sessionId: sessionMeta.sessionId }),
+                ] as const,
+              ),
+            );
+
+            return renderSystemPrompt(template, {
+              agents_md: formatAgentsMd(agentsEntries),
+              skills: generateSkillsPrompt(skills, {
+                enabled: [...config.skills.enabled, ...sessionMeta.enabledSkills],
+                disabled: [...config.skills.disabled, ...sessionMeta.disabledSkills],
+              }),
+              env: buildEnvSummary(deps.cwd),
+              ...Object.fromEntries(customVarEntries),
+            });
+          })();
+
+          const useJson = Boolean(opts.json || globals.json);
+          const useJsonl = Boolean(opts.jsonl || globals.jsonl);
+
+          const onEvent = (event: AgentEvent): void => {
+            if (useJsonl) {
+              deps.stdout.write(`${JSON.stringify(event)}\n`);
+              return;
+            }
+            if (!useJson && event.type === "text-delta") {
+              deps.stdout.write(event.delta);
+              return;
+            }
+            if (!globals.quiet && !useJson) {
+              if (event.type === "tool-call") {
+                deps.stderr.write(`[tool] ${event.name} ${JSON.stringify(event.args)}\n`);
+              } else if (event.type === "steer") {
+                deps.stderr.write(`[steer] ${event.message}\n`);
+              }
+            }
+          };
+
+          const llm = deps.createLlm ? deps.createLlm(model) : createLlmInvoker(model);
+
+          const loopResult = await runAgentLoop({
+            sessionId: sessionMeta.sessionId,
+            parentSubId,
+            systemPrompt,
+            history,
+            userInput,
+            registry: kernel.registry,
+            cwd: deps.cwd,
+            configDir: area.currentDir,
+            llm,
+            evaluatePolicy: async (tool, args) => {
+              const action = evaluateToolPolicy(tool.name, tool.category, config.tools, {
+                auto: opts.auto,
+                readonly: opts.readonly,
+              });
+              if (action === "allow" || action === "deny") return action;
+              if (!deps.isTTY) return "deny";
+              return promptToolApproval(tool.name, args, {
+                input: deps.stdin,
+                output: deps.stderr,
+              });
+            },
+            consumeSteering: () => consumeSteering(store, sessionMeta.sessionId),
+            checkAbort: async () => {
+              const aborted = await hasAbortSignal(store, sessionMeta.sessionId);
+              if (aborted) await clearAbortSignal(store, sessionMeta.sessionId);
+              return aborted;
+            },
+            onEvent,
+          });
+
+          const savedNode = await appendNode(store, sessionMeta.sessionId, {
+            parentSubId,
+            userInput,
+            assistantText: loopResult.finalText,
+            toolCalls: loopResult.toolCalls,
+            toolResults: loopResult.toolResults,
+          });
+
+          if (useJson) {
+            deps.stdout.write(
+              `${JSON.stringify(
+                {
+                  sessionId: sessionMeta.sessionId,
+                  subId: savedNode.subId,
+                  parentSubId,
+                  text: loopResult.finalText,
+                  toolCalls: loopResult.toolCalls,
+                  toolResults: loopResult.toolResults,
+                },
+                null,
+                2,
+              )}\n`,
+            );
+          } else if (!useJsonl && !globals.quiet) {
+            deps.stderr.write(CLI_MESSAGES.sessionHeader(sessionMeta.sessionId, savedNode.subId));
+          }
+        } finally {
+          await kernel.stop();
+        }
+      },
+    );
+};

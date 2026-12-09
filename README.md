@@ -19,3 +19,14 @@ Full documentation lives in the [OpenWiki](docs/README.md):
 - [Roadmap & Phased Delivery](docs/roadmap.md)
 
 Original design notes are preserved in [cliaispec.md](cliaispec.md).
+
+## Development
+
+```sh
+pnpm install
+pnpm build
+pnpm test
+pnpm test:coverage
+pnpm typecheck
+```
+

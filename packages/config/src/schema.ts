@@ -1,0 +1,84 @@
+import { z } from "zod";
+
+export const ProviderTypeSchema = z.enum([
+  "openai-compat",
+  "anthropic",
+  "google",
+  "openai",
+]);
+
+export type ProviderType = z.infer<typeof ProviderTypeSchema>;
+
+export const ProviderConfigSchema = z.object({
+  type: ProviderTypeSchema,
+  baseUrl: z.string().url().optional(),
+  apiKey: z.string().optional(),
+  defaultModel: z.string().optional(),
+  headers: z.record(z.string()).optional(),
+});
+
+export type ProviderConfig = z.infer<typeof ProviderConfigSchema>;
+
+export const PluginEntrySchema = z.object({
+  specifier: z.string().min(1),
+  enabled: z.boolean().default(true),
+  options: z.record(z.unknown()).optional(),
+});
+
+export type PluginEntry = z.infer<typeof PluginEntrySchema>;
+
+export const ToolPolicyActionSchema = z.enum(["allow", "ask", "deny"]);
+
+export type ToolPolicyAction = z.infer<typeof ToolPolicyActionSchema>;
+
+export const ToolsConfigSchema = z.object({
+  defaultPolicy: ToolPolicyActionSchema.default("ask"),
+  policy: z.record(ToolPolicyActionSchema).default({
+    read: "allow",
+    write: "ask",
+    edit: "ask",
+    bash: "ask",
+    cliai: "ask",
+    ask_question: "allow",
+  }),
+});
+
+export type ToolsConfig = z.infer<typeof ToolsConfigSchema>;
+
+export const DEFAULT_SYSTEM_TEMPLATE = [
+  "You are cliai, a helpful, concise, and durable command-line AI agent.",
+  "",
+  "{{agents_md}}",
+  "",
+  "{{skills}}",
+  "",
+  "{{env}}",
+].join("\n");
+
+export const PromptsConfigSchema = z.object({
+  systemTemplate: z.string().default(DEFAULT_SYSTEM_TEMPLATE),
+});
+
+export const UiConfigSchema = z.object({
+  nonInteractiveQuestionMode: z.enum(["decide", "pause"]).default("decide"),
+});
+
+export const SkillsConfigSchema = z.object({
+  enabled: z.array(z.string()).default([]),
+  disabled: z.array(z.string()).default([]),
+});
+
+export const CliaiConfigSchema = z.object({
+  defaultProvider: z.string().optional(),
+  defaultModel: z.string().optional(),
+  providers: z.record(ProviderConfigSchema).default({}),
+  plugins: z.record(PluginEntrySchema).default({}),
+  tools: ToolsConfigSchema.default({}),
+  prompts: PromptsConfigSchema.default({}),
+  ui: UiConfigSchema.default({}),
+  skills: SkillsConfigSchema.default({}),
+});
+
+export type CliaiConfig = z.infer<typeof CliaiConfigSchema>;
+
+export const DEFAULT_CONFIG: CliaiConfig = CliaiConfigSchema.parse({});

@@ -1,0 +1,8 @@
+packages:
+  - "packages/*"
+
+allowBuilds:
+  "plugish@https://codeload.github.com/benchalmers/plugish/tar.gz/b35eb62233ef00fe0716769824a9e0e59d6055fe": true
+  plugish: true
+  "@hconfig/core": true
+  esbuild: true

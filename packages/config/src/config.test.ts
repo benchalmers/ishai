@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  DEFAULT_CONFIG,
+  createConfigArea,
+  deleteSecret,
+  getConfigValue,
+  loadConfig,
+  loadSecrets,
+  resolveSecret,
+  saveConfig,
+  saveSecret,
+  setConfigValue,
+  unsetConfigValue,
+} from "./index.js";
+
+const makeTempDir = async (): Promise<string> =>
+  mkdtemp(join(tmpdir(), "cliai-config-test-"));
+
+describe("@cliai/config", () => {
+  it("returns default config when no config file exists yet", async () => {
+    const dir = await makeTempDir();
+    try {
+      const area = await createConfigArea({ configDir: join(dir, ".cliai") });
+      const config = await loadConfig(area);
+      expect(config.tools.defaultPolicy).toBe("ask");
+      expect(config.tools.policy.read).toBe("allow");
+      expect(config.ui.nonInteractiveQuestionMode).toBe("decide");
+      expect(config.prompts.systemTemplate).toContain("{{agents_md}}");
+      expect(config.prompts.systemTemplate).toContain("{{skills}}");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("persists and reloads config via hconfig in the config area", async () => {
+    const dir = await makeTempDir();
+    try {
+      const area = await createConfigArea({ configDir: join(dir, ".cliai") });
+      const updated = setConfigValue(DEFAULT_CONFIG, "defaultProvider", "bifrost");
+      const withModel = setConfigValue(updated, "defaultModel", "gpt-4o");
+      await saveConfig(area, withModel);
+
+      const reloaded = await loadConfig(area);
+      expect(reloaded.defaultProvider).toBe("bifrost");
+      expect(reloaded.defaultModel).toBe("gpt-4o");
+      expect(area.stateDir).toBe(join(dir, ".cliai", "state"));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports immutable dot-path get, set, and unset without mutating input", () => {
+    const original = DEFAULT_CONFIG;
+    const next = setConfigValue(original, "tools.policy.bash", "allow");
+    expect(getConfigValue(original, "tools.policy.bash")).toBe("ask");
+    expect(getConfigValue(next, "tools.policy.bash")).toBe("allow");
+
+    const removed = unsetConfigValue(next, "tools.policy.bash");
+    expect(getConfigValue(removed, "tools.policy.bash")).toBeUndefined();
+    expect(getConfigValue(next, "tools.policy.bash")).toBe("allow");
+  });
+
+  it("stores and resolves secrets from env: references, secret: references, and literals", async () => {
+    const dir = await makeTempDir();
+    try {
+      const area = await createConfigArea({ configDir: join(dir, ".cliai") });
+      await saveSecret(area, "bifrost", "sk-secret-123");
+      const secrets = await loadSecrets(area);
+
+      expect(secrets.bifrost).toBe("sk-secret-123");
+      expect(
+        resolveSecret("env:MY_API_KEY", {
+          env: { MY_API_KEY: "from-env" },
+          secrets,
+        }),
+      ).toBe("from-env");
+      expect(
+        resolveSecret("secret:bifrost", {
+          env: {},
+          secrets,
+        }),
+      ).toBe("sk-secret-123");
+      expect(resolveSecret("raw-key", { env: {}, secrets })).toBe("raw-key");
+
+      const info = await stat(join(dir, ".cliai", "secrets.json"));
+      expect(info.isFile()).toBe(true);
+
+      const afterDelete = await deleteSecret(area, "bifrost");
+      expect(afterDelete.bifrost).toBeUndefined();
+      expect(resolveSecret(undefined, { env: {}, secrets: {} })).toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("inherits settings from parent hconfig levels when using a child scope", async () => {
+    const dir = await makeTempDir();
+    try {
+      const rootArea = await createConfigArea({ configDir: join(dir, ".cliai") });
+      const rootConfig = setConfigValue(DEFAULT_CONFIG, "defaultProvider", "bifrost");
+      await saveConfig(rootArea, rootConfig);
+
+      const childArea = await createConfigArea({
+        configDir: join(dir, ".cliai", "work"),
+      });
+      const inherited = await loadConfig(childArea);
+      expect(inherited.defaultProvider).toBe("bifrost");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -1,0 +1,36 @@
+import { Command } from "commander";
+import { registerConfigCommands } from "./commands/config-cmd.js";
+import { registerPluginCommands } from "./commands/plugin-cmd.js";
+import { registerPromptAndSkillCommands } from "./commands/prompt-cmd.js";
+import { registerProviderCommands } from "./commands/provider-cmd.js";
+import { registerRunCommands } from "./commands/run-cmd.js";
+import { registerSessionCommands } from "./commands/session-cmd.js";
+import { CLI_MESSAGES } from "./messages.js";
+import type { CliRuntimeDeps, GlobalCliOptions } from "./types.js";
+
+export const createCliProgram = (deps: CliRuntimeDeps): Command => {
+  const program = new Command();
+
+  program
+    .name("cliai")
+    .description(CLI_MESSAGES.appDescription)
+    .version("0.1.0")
+    .option("--config <dir>", "Use an ad-hoc hconfig directory")
+    .option("--provider <name>", "Override active provider")
+    .option("--model <id>", "Override active model")
+    .option("-q, --quiet", "Suppress diagnostic output on stderr")
+    .option("-v, --verbose", "Verbose diagnostic output on stderr")
+    .option("--json", "Emit JSON output on stdout")
+    .option("--jsonl", "Emit JSONL event stream on stdout");
+
+  const getGlobals = (): GlobalCliOptions => program.opts<GlobalCliOptions>();
+
+  registerConfigCommands(program, deps, getGlobals);
+  registerProviderCommands(program, deps, getGlobals);
+  registerPluginCommands(program, deps, getGlobals);
+  registerPromptAndSkillCommands(program, deps, getGlobals);
+  registerSessionCommands(program, deps, getGlobals);
+  registerRunCommands(program, deps, getGlobals);
+
+  return program;
+};

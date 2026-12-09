@@ -1,0 +1,85 @@
+import { createHConfig, type HConfigClient } from "@hconfig/core";
+import { mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { CliaiConfigSchema, DEFAULT_CONFIG, type CliaiConfig } from "./schema.js";
+
+const CONFIG_LOGICAL_PATH = ".cliai/config.json";
+
+export interface ConfigArea {
+  readonly currentDir: string;
+  readonly rootDir: string;
+  readonly stateDir: string;
+  readonly hconfig: HConfigClient;
+}
+
+export interface CreateConfigAreaOptions {
+  readonly configDir?: string;
+  readonly homeDir?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
+
+const hasDotAncestor = (targetDir: string): boolean => {
+  const walk = (dir: string): boolean => {
+    const name = basename(dir);
+    if (name.startsWith(".") && name !== "." && name !== "..") return true;
+    const parent = dirname(dir);
+    if (parent === dir) return false;
+    return walk(parent);
+  };
+  return walk(resolve(targetDir));
+};
+
+const ensureDotScopedDir = (rawDir: string): string => {
+  const resolved = resolve(rawDir);
+  return hasDotAncestor(resolved) ? resolved : join(resolved, ".cliai");
+};
+
+export const createConfigArea = async (
+  options: CreateConfigAreaOptions = {},
+): Promise<ConfigArea> => {
+  const home = options.homeDir ?? homedir();
+  const envDir = options.env?.CLIAI_CONFIG_DIR ?? options.env?.HCONFIG_DIR;
+  const rawDir = options.configDir ?? envDir ?? join(home, ".cliai");
+  const currentDir = ensureDotScopedDir(rawDir);
+
+  await mkdir(currentDir, { recursive: true });
+  const hconfig = createHConfig({ dir: currentDir });
+  const ctx = await hconfig.getContext();
+  const stateDir = join(ctx.rootDir, "state");
+  await mkdir(stateDir, { recursive: true });
+
+  return {
+    currentDir: ctx.currentDir,
+    rootDir: ctx.rootDir,
+    stateDir,
+    hconfig,
+  };
+};
+
+export const loadConfig = async (area: ConfigArea): Promise<CliaiConfig> => {
+  try {
+    const raw = await area.hconfig.readTextFile(CONFIG_LOGICAL_PATH);
+    const parsed: unknown = JSON.parse(raw);
+    return CliaiConfigSchema.parse(parsed);
+  } catch (error) {
+    const tag = (error as { readonly _tag?: string })?._tag;
+    const message = error instanceof Error ? error.message : String(error);
+    if (tag === "ConfigNotFoundError" || message.includes("ConfigNotFoundError") || message.includes("ENOENT") || message.includes("not found")) {
+      return DEFAULT_CONFIG;
+    }
+    throw error;
+  }
+};
+
+export const saveConfig = async (
+  area: ConfigArea,
+  config: CliaiConfig,
+): Promise<CliaiConfig> => {
+  const validated = CliaiConfigSchema.parse(config);
+  await area.hconfig.writeFile(
+    CONFIG_LOGICAL_PATH,
+    `${JSON.stringify(validated, null, 2)}\n`,
+  );
+  return validated;
+};

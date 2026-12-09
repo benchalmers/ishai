@@ -1,0 +1,370 @@
+import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { createCliProgram, type CliRuntimeDeps } from "./index.js";
+import { parseScalarValue } from "./io.js";
+
+const makeTempDir = async (): Promise<string> =>
+  mkdtemp(join(tmpdir(), "cliai-cli-test-"));
+
+const runCli = async (
+  args: readonly string[],
+  options: {
+    readonly cwd: string;
+    readonly homeDir?: string;
+    readonly stdinText?: string;
+    readonly overrides?: Partial<CliRuntimeDeps>;
+  },
+): Promise<{ readonly stdout: string; readonly stderr: string }> => {
+  const outChunks: string[] = [];
+  const errChunks: string[] = [];
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const stdin = new PassThrough();
+
+  stdout.on("data", (chunk: Buffer) => outChunks.push(chunk.toString("utf8")));
+  stderr.on("data", (chunk: Buffer) => errChunks.push(chunk.toString("utf8")));
+
+  if (options.stdinText !== undefined) {
+    stdin.end(options.stdinText);
+  } else {
+    stdin.end();
+  }
+
+  const program = createCliProgram({
+    cwd: options.cwd,
+    homeDir: options.homeDir ?? options.cwd,
+    env: {},
+    stdin,
+    stdout,
+    stderr,
+    isTTY: false,
+    ...options.overrides,
+  });
+
+  program.exitOverride();
+  await program.parseAsync(["node", "cliai", ...args]);
+
+  return {
+    stdout: outChunks.join(""),
+    stderr: errChunks.join(""),
+  };
+};
+
+describe("@cliai/cli integration", () => {
+  it("manages config, providers, and plugins via CLI subcommands", async () => {
+    const dir = await makeTempDir();
+    const cfg = join(dir, ".cliai");
+    try {
+      await runCli(["--config", cfg, "config", "set", "defaultModel", "gpt-4o"], { cwd: dir });
+      await runCli(["--config", cfg, "config", "set", "tools.policy.bash", "allow"], { cwd: dir });
+      const getRes = await runCli(["--config", cfg, "config", "get", "defaultModel"], { cwd: dir });
+      expect(getRes.stdout.trim()).toBe("gpt-4o");
+      const getMissing = await runCli(["--config", cfg, "config", "get", "does.not.exist"], { cwd: dir });
+      expect(getMissing.stdout).toBe("");
+
+      await runCli(
+        [
+          "--config",
+          cfg,
+          "provider",
+          "add",
+          "bifrost",
+          "--type",
+          "openai-compat",
+          "--base-url",
+          "https://gw.foundering.biz/v1",
+          "--api-key",
+          "env:BIFROST_KEY",
+          "--default-model",
+          "gpt-4o",
+        ],
+        { cwd: dir },
+      );
+      await runCli(["--config", cfg, "provider", "default", "bifrost"], { cwd: dir });
+      const listProviders = await runCli(["--config", cfg, "provider", "list", "--json"], {
+        cwd: dir,
+      });
+      const listProvidersText = await runCli(["--config", cfg, "provider", "list"], {
+        cwd: dir,
+      });
+      expect(listProvidersText.stdout).toContain("* bifrost");
+      const parsedProviders = JSON.parse(listProviders.stdout) as {
+        defaultProvider: string;
+        providers: Record<string, unknown>;
+      };
+      expect(parsedProviders.defaultProvider).toBe("bifrost");
+      expect(parsedProviders.providers.bifrost).toBeDefined();
+
+      await runCli(["--config", cfg, "plugin", "add", "./my-plugin.js"], { cwd: dir });
+      await runCli(["--config", cfg, "plugin", "off", "./my-plugin.js"], { cwd: dir });
+      const listPluginsText = await runCli(["--config", cfg, "plugin", "list"], { cwd: dir });
+      expect(listPluginsText.stdout).toContain("[off]");
+      const listPlugins = await runCli(["--config", cfg, "plugin", "list", "--json"], {
+        cwd: dir,
+      });
+      const pluginsJson = JSON.parse(listPlugins.stdout) as Record<string, { enabled: boolean }>;
+      expect(pluginsJson["./my-plugin.js"]?.enabled).toBe(false);
+
+      await runCli(["--config", cfg, "plugin", "on", "./my-plugin.js"], { cwd: dir });
+      await runCli(["--config", cfg, "plugin", "remove", "./my-plugin.js"], { cwd: dir });
+      const pathRes = await runCli(["--config", cfg, "config", "path"], { cwd: dir });
+      expect(pathRes.stdout).toContain(".cliai");
+      const listCfg = await runCli(["--config", cfg, "config", "list"], { cwd: dir });
+      expect(listCfg.stdout).toContain("bifrost");
+      await runCli(["--config", cfg, "config", "unset", "defaultModel"], { cwd: dir });
+      await runCli(["--config", cfg, "provider", "remove", "bifrost"], { cwd: dir });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("exposes composable prompt, agents-md, skills, and format commands", async () => {
+    const dir = await makeTempDir();
+    const cfg = join(dir, ".cliai");
+    try {
+      const skillDir = join(dir, ".agents", "skills", "audit");
+      await mkdir(skillDir, { recursive: true });
+      await writeFile(join(dir, "AGENTS.md"), "PROJECT RULE 1");
+      await writeFile(
+        join(skillDir, "SKILL.md"),
+        "---\nname: audit\ndescription: Audit code\n---\nCheck security.",
+      );
+      await writeFile(join(skillDir, "check.mjs"), "console.log('audit-ok');");
+
+      const agentsRes = await runCli(["--config", cfg, "agents-md"], { cwd: dir });
+      expect(agentsRes.stdout).toContain("PROJECT RULE 1");
+
+      const skillsGen = await runCli(["--config", cfg, "skills", "generate"], { cwd: dir });
+      expect(skillsGen.stdout).toContain("Check security.");
+
+      const skillsList = await runCli(["--config", cfg, "skills", "list", "--json"], { cwd: dir });
+      expect(skillsList.stdout).toContain("audit");
+      const skillsListText = await runCli(["--config", cfg, "skills", "list"], { cwd: dir });
+      expect(skillsListText.stdout).toContain("audit");
+
+      await runCli(["--config", cfg, "skills", "off", "audit"], { cwd: dir });
+      const skillsGenOff = await runCli(["--config", cfg, "skills", "generate"], { cwd: dir });
+      expect(skillsGenOff.stdout).not.toContain("Check security.");
+      await runCli(["--config", cfg, "skills", "on", "audit"], { cwd: dir });
+
+      const skillExec = await runCli(["--config", cfg, "skills", "exec", "audit", "check.mjs"], {
+        cwd: dir,
+      });
+      expect(skillExec.stdout.trim()).toBe("audit-ok");
+
+      const rendered = await runCli(["--config", cfg, "prompt", "render"], { cwd: dir });
+      expect(rendered.stdout).toContain("PROJECT RULE 1");
+      expect(rendered.stdout).toContain("Check security.");
+
+      const formatted = await runCli(["format"], {
+        cwd: dir,
+        stdinText: `${JSON.stringify({ type: "tool-call", id: "1", name: "read", args: { path: "x.ts" } })}\n`,
+      });
+      expect(formatted.stdout).toContain("[tool] read");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("runs `cliai cat`, `cliai agent` (resume-by-default + branching), and `cliai steer`", async () => {
+    const dir = await makeTempDir();
+    const cfg = join(dir, ".cliai");
+    try {
+      await runCli(
+        [
+          "--config",
+          cfg,
+          "provider",
+          "add",
+          "mock",
+          "--type",
+          "openai-compat",
+          "--base-url",
+          "https://example.com/v1",
+          "--default-model",
+          "mock-1",
+        ],
+        { cwd: dir },
+      );
+      await runCli(["--config", cfg, "provider", "default", "mock"], { cwd: dir });
+
+      const catRes = await runCli(["--config", cfg, "cat"], {
+        cwd: dir,
+        stdinText: "Hello cat",
+        overrides: {
+          streamCat: async ({ prompt, onTextDelta }) => {
+            const reply = `cat:${prompt}`;
+            onTextDelta(reply);
+            return reply;
+          },
+        },
+      });
+      expect(catRes.stdout).toBe("cat:Hello cat");
+
+      await writeFile(join(dir, "prompt.txt"), "From file");
+      const catFile = await runCli(["--config", cfg, "cat", "prompt.txt", "--json"], {
+        cwd: dir,
+        overrides: {
+          streamCat: async ({ prompt, onTextDelta }) => {
+            onTextDelta(prompt);
+            return prompt;
+          },
+        },
+      });
+      expect(JSON.parse(catFile.stdout).text).toBe("From file");
+
+      const agent1 = await runCli(["--config", cfg, "agent", "--json", "First turn"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ messages, onTextDelta }) => {
+            const reply = `turns:${messages.length}`;
+            onTextDelta(reply);
+            return { text: reply, toolCalls: [] };
+          },
+        },
+      });
+      const parsed1 = JSON.parse(agent1.stdout) as {
+        sessionId: string;
+        subId: string;
+        text: string;
+      };
+      expect(parsed1.text).toBe("turns:1");
+
+      // Steer the session before next run
+      await runCli(["--config", cfg, "steer", "Be concise"], { cwd: dir });
+
+      // Resume-by-default continues the same sessionId and consumes steering
+      const agent2 = await runCli(["--config", cfg, "agent", "--json", "Second turn"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ messages, onTextDelta }) => {
+            const sawSteer = messages.some((m) => m.content.includes("Be concise"));
+            const reply = `turns:${messages.length}:steer=${sawSteer}`;
+            onTextDelta(reply);
+            return { text: reply, toolCalls: [] };
+          },
+        },
+      });
+      const parsed2 = JSON.parse(agent2.stdout) as {
+        sessionId: string;
+        subId: string;
+        text: string;
+      };
+      expect(parsed2.sessionId).toBe(parsed1.sessionId);
+      expect(parsed2.text).toBe("turns:4:steer=true");
+
+      // Branch from parsed1.subId with --from and --jsonl
+      const branched = await runCli(
+        [
+          "--config",
+          cfg,
+          "agent",
+          "--from",
+          parsed1.subId,
+          "--jsonl",
+          "--auto",
+          "--system-raw",
+          "raw sys",
+          "Branch turn",
+        ],
+        {
+          cwd: dir,
+          overrides: {
+            createLlm: () => async ({ messages, onTextDelta }) => {
+              const reply = `branch-turns:${messages.length}`;
+              onTextDelta(reply);
+              return { text: reply, toolCalls: [] };
+            },
+          },
+        },
+      );
+      expect(branched.stdout).toContain("branch-turns:3");
+
+      // Plain text streaming agent run + headless pause/answer
+      const plainRun = await runCli(
+        ["--config", cfg, "agent", "--new", "--autonomous", "Plain run"],
+        {
+          cwd: dir,
+          overrides: {
+            createLlm: () => async ({ onTextDelta }) => {
+              onTextDelta("streamed-ok");
+              return { text: "streamed-ok", toolCalls: [] };
+            },
+          },
+        },
+      );
+      expect(plainRun.stdout).toBe("streamed-ok");
+      expect(plainRun.stderr).toContain("[cliai] session=");
+
+      // Test pause-mode pending question + `cliai answer --decide`
+      await runCli(
+        ["--config", cfg, "config", "set", "ui.nonInteractiveQuestionMode", "pause"],
+        { cwd: dir },
+      );
+      let askStep = 0;
+      await runCli(["--config", cfg, "agent", "--auto", "Ask me"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ onTextDelta }) => {
+            askStep += 1;
+            if (askStep === 1) {
+              return {
+                text: "",
+                toolCalls: [
+                  {
+                    id: "q1",
+                    name: "ask_question",
+                    args: { question: "Pick one?", options: ["A", "B"] },
+                  },
+                ],
+              };
+            }
+            onTextDelta("asked");
+            return { text: "asked", toolCalls: [] };
+          },
+        },
+      });
+
+      const answered = await runCli(["--config", cfg, "answer", "--decide", "--json"], {
+        cwd: dir,
+      });
+      expect(JSON.parse(answered.stdout).answer.letAgentDecide).toBe(true);
+
+      // Scalar parsing branches
+      expect(parseScalarValue("true")).toBe(true);
+      expect(parseScalarValue("false")).toBe(false);
+      expect(parseScalarValue("null")).toBeNull();
+      expect(parseScalarValue("42")).toBe(42);
+      expect(parseScalarValue('{"a":1}')).toEqual({ a: 1 });
+      expect(parseScalarValue("{bad}")).toBe("{bad}");
+
+      // Error & secret storage branches
+      await runCli(
+        ["--config", cfg, "provider", "add", "rawp", "--type", "openai", "--api-key", "sk-raw"],
+        { cwd: dir },
+      );
+      await expect(
+        runCli(["--config", cfg, "provider", "default", "nope"], { cwd: dir }),
+      ).rejects.toThrow(/not configured/);
+      await expect(
+        runCli(["--config", cfg, "plugin", "on", "nope"], { cwd: dir }),
+      ).rejects.toThrow(/not registered/);
+      await expect(
+        runCli(["--config", cfg, "skills", "exec", "nope", "run.mjs"], { cwd: dir }),
+      ).rejects.toThrow(/not found/);
+      await expect(
+        runCli(["--config", cfg, "answer", "1"], { cwd: dir }),
+      ).rejects.toThrow(/No pending question/);
+
+      const steerJson = await runCli(["--config", cfg, "steer", "--abort", "--json", "stop"], {
+        cwd: dir,
+      });
+      expect(JSON.parse(steerJson.stdout).abort).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

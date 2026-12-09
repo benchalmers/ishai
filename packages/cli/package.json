@@ -1,0 +1,32 @@
+{
+  "name": "@cliai/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "cliai": "./dist/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@cliai/config": "workspace:*",
+    "@cliai/core": "workspace:*",
+    "@cliai/prompts": "workspace:*",
+    "@cliai/providers": "workspace:*",
+    "@cliai/session": "workspace:*",
+    "@cliai/tools": "workspace:*",
+    "@cliai/ui": "workspace:*",
+    "commander": "^13.1.0",
+    "effect": "^3.15.0",
+    "zod": "^3.24.2"
+  }
+}
