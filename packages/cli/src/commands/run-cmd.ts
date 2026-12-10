@@ -44,6 +44,7 @@ import {
 } from "@cliai/session";
 import { createBuiltinTools, evaluateToolPolicy } from "@cliai/tools";
 import { createMcpPlugin } from "@cliai/plugin-mcp";
+import { startWebUiServer, type WebUiServer } from "@cliai/plugin-webui";
 import { createTerminalQuestionUi, promptToolApproval } from "@cliai/ui";
 import { resolveTextInput } from "../io.js";
 import { CLI_MESSAGES } from "../messages.js";
@@ -146,6 +147,8 @@ export const registerRunCommands = (
     .option("--auto", "Auto-approve allowed/ask tools")
     .option("--readonly", "Restrict tools to read-only operations")
     .option("--autonomous", "Auto-select 'Let agent decide' on agent questions")
+    .option("--webui", "Start an inline Web UI server for answering agent questions (off by default)")
+    .option("--webui-port <port>", "Port for inline --webui server (defaults to ephemeral port)")
     .option("--json", "Emit final JSON result")
     .option("--jsonl", "Emit JSONL event stream")
     .action(
@@ -163,6 +166,8 @@ export const registerRunCommands = (
           readonly auto?: boolean;
           readonly readonly?: boolean;
           readonly autonomous?: boolean;
+          readonly webui?: boolean;
+          readonly webuiPort?: string;
           readonly json?: boolean;
           readonly jsonl?: boolean;
         },
@@ -263,6 +268,27 @@ export const registerRunCommands = (
 
         if (Object.keys(config.mcp.servers).length > 0) {
           kernel.register(createMcpPlugin({ servers: config.mcp.servers }));
+        }
+
+        let inlineWebUi: WebUiServer | null = null;
+        if (opts.webui) {
+          const requestedPort = opts.webuiPort ? Number.parseInt(opts.webuiPort, 10) : 0;
+          inlineWebUi = await startWebUiServer({
+            host: "127.0.0.1",
+            port: requestedPort,
+            sessionStore: store,
+          });
+          kernel.register({
+            id: "cliai-inline-webui",
+            version: "0.1.0",
+            dependencies: ["cliai-builtin"],
+            activate: ({ services }) => {
+              services.registry.registerQuestionUi(inlineWebUi!.askQuestion);
+            },
+          });
+          if (!globals.quiet) {
+            deps.stderr.write(`[webui] listening at ${inlineWebUi.url}\n`);
+          }
         }
 
         // Load enabled user plugins from hconfig
@@ -393,6 +419,9 @@ export const registerRunCommands = (
           }
         } finally {
           await kernel.stop();
+          if (inlineWebUi) {
+            await inlineWebUi.close();
+          }
         }
       },
     );

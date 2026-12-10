@@ -3,7 +3,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCliaiKernel } from "@cliai/core";
-import { appendNode, createSession, createSessionStore } from "@cliai/session";
+import {
+  appendNode,
+  consumeSteering,
+  createSession,
+  createSessionStore,
+  getSessionMeta,
+  setPendingQuestion,
+} from "@cliai/session";
 import { createWebUiPlugin, startWebUiServer } from "./index.js";
 
 const makeTempDir = async (): Promise<string> =>
@@ -65,6 +72,36 @@ describe("@cliai/plugin-webui", () => {
 
       const resolved = await answerPromise;
       expect(resolved).toEqual({ choice: "innsmouth", letAgentDecide: false });
+
+      // Cross-process disk-persisted pending question flow
+      await setPendingQuestion(store, meta.sessionId, {
+        id: "disk-q-1",
+        question: "Approve deploy?",
+        options: ["Yes", "No"],
+      });
+      const diskPending = (await (
+        await fetch(`${server.url}/api/questions/pending`)
+      ).json()) as { questions: { id: string; source: string; sessionId?: string }[] };
+      expect(diskPending.questions).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: "disk-q-1",
+            source: "disk",
+            sessionId: meta.sessionId,
+          }),
+        ]),
+      );
+
+      const diskAnswerRes = await fetch(`${server.url}/api/questions/disk-q-1/answer`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ choice: null, letAgentDecide: true }),
+      });
+      expect(diskAnswerRes.status).toBe(200);
+      expect((await getSessionMeta(store, meta.sessionId))?.pendingQuestion).toBeNull();
+      const steered = await consumeSteering(store, meta.sessionId);
+      expect(steered[0]?.message).toContain("Approve deploy?");
+      expect(steered[0]?.message).toContain('"letAgentDecide":true');
 
       // 404 branches
       expect((await fetch(`${server.url}/api/sessions/nonexistent`)).status).toBe(404);

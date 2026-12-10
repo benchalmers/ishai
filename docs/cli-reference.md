@@ -55,6 +55,8 @@ cliai agent [options] [<input-or-filename>]
 | `--auto` | Auto-approve mutating tool calls for this run. |
 | `--readonly` | Restrict tools to read-only operations. |
 | `--autonomous` | Non-interactive mode: auto-selects *"Let agent decide"* on agent questions. |
+| `--webui` | Opt-in: start an inline Web UI server for answering agent questions in the browser (off by default). |
+| `--webui-port <port>` | Port for the inline `--webui` server (defaults to an ephemeral port). |
 
 - Accepts input from a string argument, a file path, or `stdin`.
 - Logs all turns, tool calls, and outputs to the session's JSONL log inside the `hconfig` state area.
@@ -159,4 +161,7 @@ cliai mcp call <server> <tool> [--args '<json>']
 cliai webmcp connect [--cdp <url>]
 cliai webmcp tools
 cliai webmcp call <tool> [--args '<json>']
+
+# Optional Web UI plugin (@cliai/plugin-webui — off by default)
+cliai webui start [--host <host>] [--port <port>]
 ```

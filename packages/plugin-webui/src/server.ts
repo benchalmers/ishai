@@ -3,9 +3,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import type { QuestionAnswer, QuestionPrompt } from "@cliai/core";
 import {
+  enqueueSteer,
   getSessionMeta,
   listNodes,
   listSessions,
+  setPendingQuestion,
   type SessionStore,
 } from "@cliai/session";
 import { WEBUI_MESSAGES } from "./messages.js";
@@ -139,31 +141,67 @@ export const startWebUiServer = async (
       }
 
       if (method === "GET" && url.pathname === "/api/questions/pending") {
-        const questions = Array.from(pending.values()).map((entry) => ({
+        const liveQuestions = Array.from(pending.values()).map((entry) => ({
           id: entry.id,
           question: entry.prompt.question,
           options: entry.prompt.options,
+          source: "live" as const,
         }));
-        sendJson(res, 200, { questions });
+
+        const sessionIds = await listSessions(options.sessionStore);
+        const diskMetas = await Promise.all(
+          sessionIds.map((id) => getSessionMeta(options.sessionStore, id)),
+        );
+        const diskQuestions = diskMetas
+          .filter((m): m is NonNullable<typeof m> => Boolean(m?.pendingQuestion))
+          .map((m) => ({
+            id: m.pendingQuestion!.id,
+            sessionId: m.sessionId,
+            question: m.pendingQuestion!.question,
+            options: m.pendingQuestion!.options,
+            source: "disk" as const,
+          }));
+
+        sendJson(res, 200, { questions: [...liveQuestions, ...diskQuestions] });
         return;
       }
 
       const answerMatch = /^\/api\/questions\/([^/]+)\/answer$/.exec(url.pathname);
       if (method === "POST" && answerMatch) {
         const qId = decodeURIComponent(answerMatch[1] ?? "");
-        const entry = pending.get(qId);
-        if (!entry) {
-          sendJson(res, 404, { error: WEBUI_MESSAGES.questionNotFound });
-          return;
-        }
         const body = (await readJsonBody(req)) as Partial<QuestionAnswer>;
-        pending.delete(qId);
-        entry.resolve({
+        const answer: QuestionAnswer = {
           choice: body.choice ?? null,
           letAgentDecide: Boolean(body.letAgentDecide),
           ...(body.customText ? { customText: body.customText } : {}),
-        });
-        sendJson(res, 200, { ok: true });
+        };
+
+        const entry = pending.get(qId);
+        if (entry) {
+          pending.delete(qId);
+          entry.resolve(answer);
+          sendJson(res, 200, { ok: true, source: "live" });
+          return;
+        }
+
+        // Fallback: check disk-persisted pending questions across sessions
+        const sessionIds = await listSessions(options.sessionStore);
+        const diskMetas = await Promise.all(
+          sessionIds.map((id) => getSessionMeta(options.sessionStore, id)),
+        );
+        const matched = diskMetas.find((m) => m?.pendingQuestion?.id === qId);
+        if (!matched?.pendingQuestion) {
+          sendJson(res, 404, { error: WEBUI_MESSAGES.questionNotFound });
+          return;
+        }
+
+        await setPendingQuestion(options.sessionStore, matched.sessionId, null);
+        await enqueueSteer(
+          options.sessionStore,
+          matched.sessionId,
+          `Answer to "${matched.pendingQuestion.question}": ${JSON.stringify(answer)}`,
+        );
+        sendJson(res, 200, { ok: true, source: "disk", sessionId: matched.sessionId });
         return;
       }
 

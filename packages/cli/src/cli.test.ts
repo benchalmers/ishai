@@ -300,6 +300,23 @@ describe("@cliai/cli integration", () => {
       );
       expect(plainRun.stdout).toBe("streamed-ok");
       expect(plainRun.stderr).toContain("[cliai] session=");
+      expect(plainRun.stderr).not.toContain("[webui]");
+
+      // Explicit opt-in: `cliai agent --webui` starts inline Web UI and closes cleanly
+      const webUiRun = await runCli(
+        ["--config", cfg, "agent", "--webui", "Hello webui flag"],
+        {
+          cwd: dir,
+          overrides: {
+            createLlm: () => async ({ onTextDelta }) => {
+              onTextDelta("webui-ok");
+              return { text: "webui-ok", toolCalls: [] };
+            },
+          },
+        },
+      );
+      expect(webUiRun.stdout).toBe("webui-ok");
+      expect(webUiRun.stderr).toContain("[webui] listening at http://127.0.0.1:");
 
       // Test pause-mode pending question + `cliai answer --decide`
       await runCli(
