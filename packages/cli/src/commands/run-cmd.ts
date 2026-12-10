@@ -10,7 +10,9 @@ import {
   resolveSecret,
 } from "@ishai/config";
 import {
+  CORE_MESSAGES,
   createIshaiKernel,
+  parseCompletionCheck,
   runAgentLoop,
   type AgentEvent,
   type IshaiPlugin,
@@ -215,6 +217,9 @@ export const registerRunCommands = (
     .option("--no-subagents", "Disable subagent delegation tools and system prompt instructions")
     .option("--attach <file>", "Attach a file (image, PDF, or text); repeatable", collectOption, [])
     .option("--max-steps <n>", "Maximum agent loop steps")
+    .option("--verify-completion", "Check whether the original goal is complete before ending a turn")
+    .option("--no-verify-completion", "Disable automatic goal-completion continuation checks")
+    .option("--max-continuations <n>", "Maximum automatic continuations when goal is incomplete")
     .option("--timeout <ms>", "Per-request LLM timeout in milliseconds")
     .option("--retries <n>", "Retry count on transient 429/5xx errors")
     .option("-f, --format", "Format output (equivalent to piping through ishai format)")
@@ -242,6 +247,8 @@ export const registerRunCommands = (
           readonly subagents?: boolean;
           readonly attach?: readonly string[];
           readonly maxSteps?: string;
+          readonly verifyCompletion?: boolean;
+          readonly maxContinuations?: string;
           readonly timeout?: string;
           readonly retries?: string;
           readonly format?: boolean;
@@ -512,6 +519,9 @@ export const registerRunCommands = (
           kernel.registry.registerHook("onSteer", (payload) => {
             debug.log("steer", "applied steering guidance", payload);
           });
+          kernel.registry.registerHook("afterCompletionCheck", (payload) => {
+            debug.log("goal-check", "evaluated turn completion", payload);
+          });
           kernel.registry.registerHook("afterTurn", (payload) => {
             debug.log("turn", "completed", {
               sessionId: payload.sessionId,
@@ -576,6 +586,8 @@ export const registerRunCommands = (
                 deps.stderr.write(`[tool] ${event.name} ${JSON.stringify(event.args)}\n`);
               } else if (event.type === "steer") {
                 deps.stderr.write(`[steer] ${event.message}\n`);
+              } else if (event.type === "continue") {
+                deps.stderr.write(`[continue] (${event.attempt}) ${event.reason}\n`);
               }
             }
           };
@@ -620,6 +632,42 @@ export const registerRunCommands = (
             ? deps.createLlm(model, invokerOptions)
             : createLlmInvoker(model, invokerOptions);
 
+          const verifyEnabled =
+            opts.verifyCompletion !== undefined
+              ? opts.verifyCompletion
+              : config.agent.verifyCompletion;
+          const maxContinuations = opts.maxContinuations
+            ? Number.parseInt(opts.maxContinuations, 10)
+            : config.agent.maxContinuations;
+
+          const verifyCompletion = verifyEnabled
+            ? async (ctx: {
+                readonly userInput: string;
+                readonly assistantText: string;
+                readonly toolResults: readonly { readonly name: string; readonly isError: boolean }[];
+              }) => {
+                const checkPrompt = [
+                  `Original user goal:\n${ctx.userInput}`,
+                  "",
+                  `Tools executed so far: ${ctx.toolResults.length} (${ctx.toolResults.map((r) => `${r.name}${r.isError ? ":err" : ""}`).join(", ") || "none"})`,
+                  "",
+                  `Assistant's latest response:\n${ctx.assistantText}`,
+                ].join("\n");
+
+                try {
+                  const res = await llm({
+                    systemPrompt: CORE_MESSAGES.completionVerifierSystemPrompt,
+                    messages: [{ role: "user", content: checkPrompt }],
+                    tools: [],
+                    onTextDelta: () => undefined,
+                  });
+                  return parseCompletionCheck(res.text);
+                } catch {
+                  return { status: "complete" as const };
+                }
+              }
+            : undefined;
+
           const loopResult = await runAgentLoop({
             sessionId: sessionMeta.sessionId,
             parentSubId: effectiveParentSubId,
@@ -631,7 +679,9 @@ export const registerRunCommands = (
             cwd: deps.cwd,
             configDir: area.currentDir,
             maxSteps,
+            maxContinuations,
             llm,
+            verifyCompletion,
             evaluatePolicy: evaluateToolDecision,
             consumeSteering: () => consumeSteering(store, sessionMeta.sessionId),
             checkAbort: async () => {

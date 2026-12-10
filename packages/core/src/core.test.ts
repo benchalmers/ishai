@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   createIshaiKernel,
   createRegistry,
+  parseCompletionCheck,
   runAgentLoop,
   type AgentEvent,
   type IshaiPlugin,
@@ -242,5 +243,78 @@ describe("@ishai/core kernel & plugish integration", () => {
     expect(result.toolResults[0]?.output).toContain("not registered");
     expect(result.toolResults[1]?.output).toContain("exploded");
     expect(result.finalText).toContain("maximum step limit");
+  });
+
+  it("checks goal completion on turn-end and continues running when incomplete and unblocked", async () => {
+    expect(parseCompletionCheck('{"status":"continue","reason":"step 2 left"}')).toEqual({
+      status: "continue",
+      reason: "step 2 left",
+    });
+    expect(parseCompletionCheck('```json\n{"status":"blocked","reason":"need key"}\n```')).toEqual({
+      status: "blocked",
+      reason: "need key",
+    });
+    expect(parseCompletionCheck("not json at all")).toEqual({ status: "complete" });
+
+    const registry = createRegistry();
+    const events: AgentEvent[] = [];
+    let callCount = 0;
+
+    const result = await runAgentLoop({
+      sessionId: "sess-cont",
+      parentSubId: null,
+      systemPrompt: "sys",
+      history: [],
+      userInput: "Write file and verify tests",
+      registry,
+      cwd: process.cwd(),
+      maxContinuations: 2,
+      llm: async ({ onTextDelta }) => {
+        callCount += 1;
+        if (callCount === 1) {
+          onTextDelta("I planned step 1.");
+          return { text: "I planned step 1.", toolCalls: [] };
+        }
+        onTextDelta("All steps completed!");
+        return { text: "All steps completed!", toolCalls: [] };
+      },
+      verifyCompletion: async ({ assistantText }) =>
+        assistantText.includes("All steps completed")
+          ? { status: "complete", reason: "done" }
+          : {
+              status: "continue",
+              reason: "only planned step 1",
+              nextInstruction: "execute remaining steps",
+            },
+      evaluatePolicy: async () => "allow",
+      consumeSteering: async () => [],
+      onEvent: (e) => events.push(e),
+    });
+
+    expect(callCount).toBe(2);
+    expect(result.finalText).toBe("All steps completed!");
+    expect(events.some((e) => e.type === "continue")).toBe(true);
+
+    // Stops immediately when verifier reports "blocked"
+    let blockedCalls = 0;
+    const blockedRes = await runAgentLoop({
+      sessionId: "sess-blk",
+      parentSubId: null,
+      systemPrompt: "sys",
+      history: [],
+      userInput: "Deploy",
+      registry,
+      cwd: process.cwd(),
+      llm: async () => {
+        blockedCalls += 1;
+        return { text: "Need your credentials", toolCalls: [] };
+      },
+      verifyCompletion: async () => ({ status: "blocked", reason: "waiting on user" }),
+      evaluatePolicy: async () => "allow",
+      consumeSteering: async () => [],
+      onEvent: () => undefined,
+    });
+    expect(blockedCalls).toBe(1);
+    expect(blockedRes.finalText).toBe("Need your credentials");
   });
 });

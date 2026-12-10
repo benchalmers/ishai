@@ -64,6 +64,8 @@ ishai agent [options] [<input-or-filename>]
 | `--subagents` / `--no-subagents` | Enable or disable subagent delegation tools (`subagent_*`) and `{{subagents}}` system prompt instructions (enabled by default). |
 | `--attach <file>` | Attach a file (image, PDF, or text) to the prompt; repeatable (supported on `cat` and `agent`). |
 | `--max-steps <n>` | Maximum agent loop steps (default `20` or `agent.maxSteps` in `hconfig`). |
+| `--verify-completion` / `--no-verify-completion` | Check whether the original goal is complete before ending a turn, continuing automatically if incomplete and unblocked (enabled by default). |
+| `--max-continuations <n>` | Maximum automatic continuations when the goal is incomplete (default `3` or `agent.maxContinuations`). |
 | `--timeout <ms>` | Per-request LLM timeout in milliseconds (supported on `cat` and `agent`). |
 | `--retries <n>` | Retry count on transient 429/5xx errors; fails fast on 401/403/400 (supported on `cat` and `agent`). |
 

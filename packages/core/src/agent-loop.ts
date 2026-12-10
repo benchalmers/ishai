@@ -1,7 +1,9 @@
+import { z } from "zod";
 import { CORE_MESSAGES } from "./messages.js";
 import type {
   AgentEvent,
   ChatMessage,
+  CompletionCheckResult,
   IshaiRegistry,
   LlmInvokeFn,
   MessageAttachment,
@@ -11,6 +13,30 @@ import type {
   ToolDefinition,
   ToolResultRecord,
 } from "./types.js";
+
+const CompletionCheckSchema = z.object({
+  status: z.enum(["complete", "blocked", "continue"]),
+  reason: z.string().optional(),
+  nextInstruction: z.string().optional(),
+});
+
+export const parseCompletionCheck = (rawText: string): CompletionCheckResult => {
+  const trimmed = rawText.trim();
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
+  const candidate = fenced?.[1]?.trim() ?? trimmed;
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) {
+    return { status: "complete" };
+  }
+  try {
+    const parsed: unknown = JSON.parse(candidate.slice(start, end + 1));
+    const validated = CompletionCheckSchema.safeParse(parsed);
+    return validated.success ? validated.data : { status: "complete" };
+  } catch {
+    return { status: "complete" };
+  }
+};
 
 export interface AgentLoopParams {
   readonly sessionId: string;
@@ -23,7 +49,14 @@ export interface AgentLoopParams {
   readonly cwd: string;
   readonly configDir?: string;
   readonly maxSteps?: number;
+  readonly maxContinuations?: number;
   readonly llm: LlmInvokeFn;
+  readonly verifyCompletion?: (context: {
+    readonly userInput: string;
+    readonly assistantText: string;
+    readonly messages: readonly ChatMessage[];
+    readonly toolResults: readonly ToolResultRecord[];
+  }) => Promise<CompletionCheckResult>;
   readonly evaluatePolicy: (
     tool: ToolDefinition,
     args: Readonly<Record<string, unknown>>,
@@ -118,6 +151,7 @@ export const runAgentLoop = async (
   params: AgentLoopParams,
 ): Promise<AgentLoopResult> => {
   const maxSteps = params.maxSteps ?? 20;
+  const maxContinuations = params.maxContinuations ?? 3;
   params.onEvent({
     type: "session",
     sessionId: params.sessionId,
@@ -153,6 +187,7 @@ export const runAgentLoop = async (
     allToolResults: readonly ToolResultRecord[],
     allSteering: readonly SteeringEntry[],
     totalUsage: TokenUsage,
+    continuations: number,
   ): Promise<AgentLoopResult> => {
     if (step > maxSteps) {
       const limitText = CORE_MESSAGES.maxStepsReached(maxSteps);
@@ -226,6 +261,7 @@ export const runAgentLoop = async (
           allToolResults,
           updatedSteering,
           totalUsage,
+          continuations,
         );
       }
       const message = error instanceof Error ? error.message : String(error);
@@ -245,10 +281,48 @@ export const runAgentLoop = async (
     });
 
     if (turn.toolCalls.length === 0) {
-      const finalMessages: readonly ChatMessage[] = [
+      const messagesWithReply: readonly ChatMessage[] = [
         ...messagesWithPreSteer,
         { role: "assistant", content: turn.text },
       ];
+
+      if (params.verifyCompletion && continuations < maxContinuations && step < maxSteps) {
+        const check = await params.verifyCompletion({
+          userInput: params.userInput,
+          assistantText: turn.text,
+          messages: messagesWithReply,
+          toolResults: allToolResults,
+        });
+        await params.registry.runHooks("afterCompletionCheck", {
+          step,
+          sessionId: params.sessionId,
+          continuations,
+          check,
+        });
+
+        if (check.status === "continue") {
+          const reason = check.reason ?? "Goal not yet complete";
+          params.onEvent({
+            type: "continue",
+            reason,
+            attempt: continuations + 1,
+          });
+          const continuationMessage: ChatMessage = {
+            role: "user",
+            content: CORE_MESSAGES.continuationInstruction(reason, check.nextInstruction),
+          };
+          return runStep(
+            step + 1,
+            [...messagesWithReply, continuationMessage],
+            allToolCalls,
+            allToolResults,
+            updatedSteering,
+            nextUsage,
+            continuations + 1,
+          );
+        }
+      }
+
       params.onEvent({
         type: "done",
         sessionId: params.sessionId,
@@ -265,7 +339,7 @@ export const runAgentLoop = async (
         toolCalls: allToolCalls,
         toolResults: allToolResults,
         steeringMessages: updatedSteering,
-        messages: finalMessages,
+        messages: messagesWithReply,
         usage: nextUsage,
       };
     }
@@ -318,6 +392,7 @@ export const runAgentLoop = async (
       [...allToolResults, ...stepResults],
       [...updatedSteering, ...postSteer],
       nextUsage,
+      continuations,
     );
   };
 
@@ -325,5 +400,5 @@ export const runAgentLoop = async (
     promptTokens: 0,
     completionTokens: 0,
     totalTokens: 0,
-  });
+  }, 0);
 };

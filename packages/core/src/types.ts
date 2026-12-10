@@ -82,9 +82,16 @@ export type AgentEvent =
   | { readonly type: "tool-call"; readonly id: string; readonly name: string; readonly args: Readonly<Record<string, unknown>> }
   | { readonly type: "tool-result"; readonly id: string; readonly name: string; readonly output: string; readonly isError: boolean }
   | { readonly type: "steer"; readonly id: string; readonly message: string }
+  | { readonly type: "continue"; readonly reason: string; readonly attempt: number }
   | { readonly type: "question"; readonly prompt: QuestionPrompt }
   | { readonly type: "done"; readonly sessionId: string; readonly subId?: string; readonly text: string; readonly usage?: TokenUsage }
   | { readonly type: "error"; readonly message: string };
+
+export interface CompletionCheckResult {
+  readonly status: "complete" | "blocked" | "continue";
+  readonly reason?: string;
+  readonly nextInstruction?: string;
+}
 
 export interface LlmTurnResult {
   readonly text: string;
@@ -107,6 +114,7 @@ export type HookEventName =
   | "beforeToolCall"
   | "afterToolCall"
   | "onSteer"
+  | "afterCompletionCheck"
   | "afterTurn";
 
 export type HookHandler = (payload: Readonly<Record<string, unknown>>) => Promise<void> | void;

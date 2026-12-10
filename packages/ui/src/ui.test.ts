@@ -85,6 +85,9 @@ describe("@ishai/ui", () => {
       formatAgentEvent({ type: "steer", id: "st", message: "pivot" }, { color: true }),
     ).toContain("pivot");
     expect(
+      formatAgentEvent({ type: "continue", attempt: 1, reason: "finish tests" }, { color: true }),
+    ).toContain("finish tests");
+    expect(
       formatAgentEvent({ type: "question", prompt: { question: "Q?", options: ["A"] } }),
     ).toContain("Q?");
     expect(formatAgentEvent({ type: "done", sessionId: "s1", text: "fin" })).toBe("\n");

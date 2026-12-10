@@ -418,7 +418,7 @@ describe("@ishai/cli integration", () => {
         cwd: dir,
         overrides: {
           createLlm: () => async ({ systemPrompt, onTextDelta }) => {
-            sawCodemodePrompt = systemPrompt.includes("Code Mode");
+            if (systemPrompt.includes("Code Mode")) sawCodemodePrompt = true;
             cmStep += 1;
             if (cmStep === 1) {
               return {
@@ -466,7 +466,7 @@ describe("@ishai/cli integration", () => {
         cwd: dir,
         overrides: {
           createLlm: () => async ({ systemPrompt, onTextDelta }) => {
-            sawSubagentsPrompt = systemPrompt.includes("subagent_spawn");
+            if (systemPrompt.includes("subagent_spawn")) sawSubagentsPrompt = true;
             onTextDelta("ok");
             return { text: "ok", toolCalls: [] };
           },
@@ -486,6 +486,48 @@ describe("@ishai/cli integration", () => {
         },
       });
       expect(sawSubagentsWhenDisabled).toBe(false);
+
+      // End-to-end CLI continuation check & --no-verify-completion
+      let contCall = 0;
+      const contRun = await runCli(
+        ["--config", cfg, "--debug", "agent", "--max-continuations", "2", "Finish two steps"],
+        {
+          cwd: dir,
+          overrides: {
+            createLlm: () => async ({ systemPrompt, onTextDelta }) => {
+              contCall += 1;
+              if (systemPrompt.includes("strict completion verifier")) {
+                return {
+                  text:
+                    contCall === 2
+                      ? JSON.stringify({ status: "continue", reason: "step 2 remaining" })
+                      : JSON.stringify({ status: "complete", reason: "all done" }),
+                  toolCalls: [],
+                };
+              }
+              const reply = contCall === 1 ? "Step 1 done." : "Step 2 done.";
+              onTextDelta(reply);
+              return { text: reply, toolCalls: [] };
+            },
+          },
+        },
+      );
+      expect(contRun.stdout).toContain("Step 2 done.");
+      expect(contRun.stderr).toContain("[continue]");
+      expect(contRun.stderr).toContain("goal-check");
+
+      let noVerifyCalls = 0;
+      await runCli(["--config", cfg, "agent", "--no-verify-completion", "Quick reply"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ onTextDelta }) => {
+            noVerifyCalls += 1;
+            onTextDelta("quick");
+            return { text: "quick", toolCalls: [] };
+          },
+        },
+      });
+      expect(noVerifyCalls).toBe(1);
 
       // Session inspection, compaction, attachments, and shell completions
       const sessList = await runCli(["--config", cfg, "session", "list"], { cwd: dir });

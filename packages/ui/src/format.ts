@@ -34,6 +34,8 @@ export const formatAgentEvent = (
     }
     case "steer":
       return `\n${wrap(ANSI.yellow, `${UI_MESSAGES.steerPrefix} ${event.message}`)}\n`;
+    case "continue":
+      return `\n${wrap(ANSI.yellow, `${UI_MESSAGES.continuePrefix} (${event.attempt}) ${event.reason}`)}\n`;
     case "question":
       return `\n${wrap(ANSI.yellow, `[question] ${event.prompt.question}`)}\n`;
     case "done":

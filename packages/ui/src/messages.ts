@@ -5,6 +5,7 @@ export const UI_MESSAGES = {
   toolResultPrefix: "[result]",
   toolErrorPrefix: "[tool-error]",
   steerPrefix: "[steer]",
+  continuePrefix: "[continue]",
   sessionPrefix: "[session]",
   errorPrefix: "[error]",
   approvalPrompt: (toolName: string, argsPreview: string): string =>

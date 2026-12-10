@@ -125,6 +125,8 @@ export const AgentRuntimeConfigSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
   retries: z.number().int().min(0).default(0),
   autoCompactChars: z.number().int().min(0).default(0),
+  verifyCompletion: z.boolean().default(true),
+  maxContinuations: z.number().int().min(0).default(3),
 });
 
 export const IshaiConfigSchema = z.object({
