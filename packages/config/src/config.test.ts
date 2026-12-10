@@ -133,8 +133,10 @@ describe("@cliai/config", () => {
         homeDir: dir,
         env: {},
       });
-      expect(fallbackArea.currentDir).toBe(join(dir, ".hconfig"));
-      expect(fallbackArea.stateDir).toBe(join(dir, ".hconfig", ".cliai", "state"));
+      expect(fallbackArea.currentDir).toBe(join(dir, ".hconfig", ".root"));
+      expect(fallbackArea.stateDir).toBe(join(dir, ".hconfig", ".root", ".cliai", "state"));
+      const cliaiDir = await stat(join(dir, ".hconfig", ".root", ".cliai"));
+      expect(cliaiDir.isDirectory()).toBe(true);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

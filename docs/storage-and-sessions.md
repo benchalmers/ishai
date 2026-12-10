@@ -4,10 +4,10 @@
 
 ## Hybrid `hconfig` Directory Layout
 
-All state in `cliai` lives inside the active [`hconfig`](https://github.com/benchalmers/hconfig) scope (`$HCONFIG_DIR` / `$env:HCONFIG_DIR`, falling back to `~/.hconfig`, or overridden with `--config <dir>`) under the `.cliai/` logical namespace — there is no external database or hidden state elsewhere on the machine.
+All state in `cliai` lives inside the active [`hconfig`](https://github.com/benchalmers/hconfig) scope (`$HCONFIG_DIR` / `$env:HCONFIG_DIR`, falling back to `~/.hconfig/.root/`, or overridden with `--config <dir>`) under the `.cliai/` logical namespace — there is no external database or hidden state elsewhere on the machine.
 
 ```text
-$HCONFIG_DIR/ (e.g. ~/.hconfig or ~/.hconfig/work)
+$HCONFIG_DIR/ (e.g. ~/.hconfig/.root or ~/.hconfig/.root/work)
 └── .cliai/
     ├── config.json                 # Hierarchical settings (inherits from parent hconfig scopes)
     ├── secrets.json                # User-level direct API keys (chmod 0600, inherits from parent scopes)

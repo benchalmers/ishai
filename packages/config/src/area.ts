@@ -41,7 +41,7 @@ export const createConfigArea = async (
   const home = options.homeDir ?? homedir();
   const envSource = options.env ?? process.env;
   const envDir = envSource.CLIAI_CONFIG_DIR ?? envSource.HCONFIG_DIR;
-  const rawDir = options.configDir ?? envDir ?? join(home, ".hconfig");
+  const rawDir = options.configDir ?? envDir ?? join(home, ".hconfig", ".root");
   const currentDir = ensureDotScopedDir(rawDir);
 
   await mkdir(currentDir, { recursive: true });
