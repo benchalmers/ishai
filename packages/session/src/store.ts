@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ChatMessage, ToolCallRecord, ToolResultRecord } from "@cliai/core";
+import type { ChatMessage, TokenUsage, ToolCallRecord, ToolResultRecord } from "@cliai/core";
 import {
   LastSessionPointerSchema,
   SessionMetaSchema,
@@ -122,6 +122,8 @@ export const appendNode = async (
     readonly assistantText: string;
     readonly toolCalls: readonly ToolCallRecord[];
     readonly toolResults: readonly ToolResultRecord[];
+    readonly usage?: TokenUsage;
+    readonly isCompactionSummary?: boolean;
   },
 ): Promise<SessionNode> => {
   const existing = (await getSessionMeta(store, sessionId)) ?? (await createSession(store, sessionId));
@@ -132,6 +134,8 @@ export const appendNode = async (
     assistantText: input.assistantText,
     toolCalls: [...input.toolCalls],
     toolResults: [...input.toolResults],
+    usage: input.usage,
+    isCompactionSummary: input.isCompactionSummary,
     timestamp: new Date().toISOString(),
   });
 
@@ -183,11 +187,114 @@ export const getBranchHistory = async (
 
 export const nodesToChatMessages = (
   nodes: readonly SessionNode[],
-): readonly ChatMessage[] =>
-  nodes.flatMap((node): readonly ChatMessage[] => [
+): readonly ChatMessage[] => {
+  const lastCompactionIdx = nodes.reduce(
+    (found, node, idx) => (node.isCompactionSummary ? idx : found),
+    -1,
+  );
+  const effectiveNodes = lastCompactionIdx >= 0 ? nodes.slice(lastCompactionIdx) : nodes;
+
+  return effectiveNodes.flatMap((node): readonly ChatMessage[] => [
     { role: "user", content: node.userInput },
     { role: "assistant", content: node.assistantText },
   ]);
+};
+
+export const estimateMessagesChars = (messages: readonly ChatMessage[]): number =>
+  messages.reduce((sum, m) => sum + m.content.length, 0);
+
+export const compactSession = async (
+  store: SessionStore,
+  sessionId: string,
+  summarize: (history: readonly ChatMessage[]) => Promise<string>,
+  fromSubId?: string | null,
+): Promise<SessionNode> => {
+  const meta = await getSessionMeta(store, sessionId);
+  const targetSubId = fromSubId === undefined ? meta?.headSubId ?? null : fromSubId;
+  const branch = await getBranchHistory(store, sessionId, targetSubId);
+  const history = nodesToChatMessages(branch);
+  const summary = await summarize(history);
+
+  return appendNode(store, sessionId, {
+    parentSubId: targetSubId,
+    userInput: "[Context compacted]",
+    assistantText: summary,
+    toolCalls: [],
+    toolResults: [],
+    isCompactionSummary: true,
+  });
+};
+
+export const deleteSession = async (
+  store: SessionStore,
+  sessionId: string,
+): Promise<void> => {
+  await rm(getSessionDir(store, sessionId), { recursive: true, force: true });
+};
+
+const previewLine = (text: string, maxLen = 60): string => {
+  const single = text.replace(/\s+/g, " ").trim();
+  return single.length > maxLen ? `${single.slice(0, maxLen - 3)}...` : single;
+};
+
+export const formatSessionTree = (
+  nodes: readonly SessionNode[],
+  headSubId?: string | null,
+): string => {
+  if (nodes.length === 0) return "(empty session)";
+
+  const childrenByParent = new Map<string | null, readonly SessionNode[]>();
+  nodes.forEach((node) => {
+    const existing = childrenByParent.get(node.parentSubId) ?? [];
+    childrenByParent.set(node.parentSubId, [...existing, node]);
+  });
+
+  const renderLevel = (parentId: string | null, prefix: string): readonly string[] => {
+    const children = childrenByParent.get(parentId) ?? [];
+    return children.flatMap((node, idx) => {
+      const isLast = idx === children.length - 1;
+      const connector = parentId === null ? "" : isLast ? "└── " : "├── ";
+      const headMark = headSubId === node.subId ? " *HEAD*" : "";
+      const compactMark = node.isCompactionSummary ? " [compact]" : "";
+      const line = `${prefix}${connector}${node.subId}${headMark}${compactMark} (${node.timestamp.slice(0, 19)}) ${previewLine(node.userInput)}`;
+      const nextPrefix = parentId === null ? "" : `${prefix}${isLast ? "    " : "│   "}`;
+      return [line, ...renderLevel(node.subId, nextPrefix)];
+    });
+  };
+
+  return renderLevel(null, "").join("\n");
+};
+
+export const exportSessionMarkdown = (
+  meta: SessionMeta,
+  nodes: readonly SessionNode[],
+): string => {
+  const header = [
+    `# cliai Session \`${meta.sessionId}\``,
+    "",
+    `- Created: ${meta.createdAt}`,
+    `- Updated: ${meta.updatedAt}`,
+    `- Head: ${meta.headSubId ?? "none"}`,
+    "",
+  ].join("\n");
+
+  const body = nodes
+    .map((node) =>
+      [
+        `## Turn \`${node.subId}\`${node.isCompactionSummary ? " (Compaction Summary)" : ""}`,
+        `> Parent: \`${node.parentSubId ?? "root"}\` | ${node.timestamp}`,
+        "",
+        "### User",
+        node.userInput,
+        "",
+        "### Assistant",
+        node.assistantText,
+      ].join("\n"),
+    )
+    .join("\n\n---\n\n");
+
+  return `${header}\n${body}\n`;
+};
 
 export const setSessionSkill = async (
   store: SessionStore,

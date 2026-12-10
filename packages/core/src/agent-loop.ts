@@ -4,7 +4,9 @@ import type {
   ChatMessage,
   CliaiRegistry,
   LlmInvokeFn,
+  MessageAttachment,
   SteeringEntry,
+  TokenUsage,
   ToolCallRecord,
   ToolDefinition,
   ToolResultRecord,
@@ -16,6 +18,7 @@ export interface AgentLoopParams {
   readonly systemPrompt: string;
   readonly history: readonly ChatMessage[];
   readonly userInput: string;
+  readonly attachments?: readonly MessageAttachment[];
   readonly registry: CliaiRegistry;
   readonly cwd: string;
   readonly configDir?: string;
@@ -36,6 +39,7 @@ export interface AgentLoopResult {
   readonly toolResults: readonly ToolResultRecord[];
   readonly steeringMessages: readonly SteeringEntry[];
   readonly messages: readonly ChatMessage[];
+  readonly usage: TokenUsage;
 }
 
 const executeSingleTool = async (
@@ -127,8 +131,20 @@ export const runAgentLoop = async (
 
   const initialMessages: readonly ChatMessage[] = [
     ...params.history,
-    { role: "user", content: params.userInput },
+    {
+      role: "user",
+      content: params.userInput,
+      ...(params.attachments && params.attachments.length > 0
+        ? { attachments: params.attachments }
+        : {}),
+    },
   ];
+
+  const addUsage = (a: TokenUsage, b?: TokenUsage): TokenUsage => ({
+    promptTokens: a.promptTokens + (b?.promptTokens ?? 0),
+    completionTokens: a.completionTokens + (b?.completionTokens ?? 0),
+    totalTokens: a.totalTokens + (b?.totalTokens ?? 0),
+  });
 
   const runStep = async (
     step: number,
@@ -136,13 +152,20 @@ export const runAgentLoop = async (
     allToolCalls: readonly ToolCallRecord[],
     allToolResults: readonly ToolResultRecord[],
     allSteering: readonly SteeringEntry[],
+    totalUsage: TokenUsage,
   ): Promise<AgentLoopResult> => {
     if (step > maxSteps) {
       const limitText = CORE_MESSAGES.maxStepsReached(maxSteps);
-      params.onEvent({ type: "done", sessionId: params.sessionId, text: limitText });
+      params.onEvent({
+        type: "done",
+        sessionId: params.sessionId,
+        text: limitText,
+        usage: totalUsage,
+      });
       await params.registry.runHooks("afterTurn", {
         sessionId: params.sessionId,
         finalText: limitText,
+        usage: totalUsage,
       });
       return {
         finalText: limitText,
@@ -150,6 +173,7 @@ export const runAgentLoop = async (
         toolResults: allToolResults,
         steeringMessages: allSteering,
         messages,
+        usage: totalUsage,
       };
     }
 
@@ -177,7 +201,11 @@ export const runAgentLoop = async (
       : undefined;
     abortTimer?.unref?.();
 
-    let turn: { readonly text: string; readonly toolCalls: readonly ToolCallRecord[] };
+    let turn: {
+      readonly text: string;
+      readonly toolCalls: readonly ToolCallRecord[];
+      readonly usage?: TokenUsage;
+    };
     try {
       turn = await params.llm({
         systemPrompt: params.systemPrompt,
@@ -197,6 +225,7 @@ export const runAgentLoop = async (
           allToolCalls,
           allToolResults,
           updatedSteering,
+          totalUsage,
         );
       }
       const message = error instanceof Error ? error.message : String(error);
@@ -206,10 +235,13 @@ export const runAgentLoop = async (
       if (abortTimer) clearInterval(abortTimer);
     }
 
+    const nextUsage = addUsage(totalUsage, turn.usage);
+
     await params.registry.runHooks("afterLlmCall", {
       step,
       sessionId: params.sessionId,
       turn,
+      usage: nextUsage,
     });
 
     if (turn.toolCalls.length === 0) {
@@ -221,10 +253,12 @@ export const runAgentLoop = async (
         type: "done",
         sessionId: params.sessionId,
         text: turn.text,
+        usage: nextUsage,
       });
       await params.registry.runHooks("afterTurn", {
         sessionId: params.sessionId,
         finalText: turn.text,
+        usage: nextUsage,
       });
       return {
         finalText: turn.text,
@@ -232,6 +266,7 @@ export const runAgentLoop = async (
         toolResults: allToolResults,
         steeringMessages: updatedSteering,
         messages: finalMessages,
+        usage: nextUsage,
       };
     }
 
@@ -282,8 +317,13 @@ export const runAgentLoop = async (
       [...allToolCalls, ...turn.toolCalls],
       [...allToolResults, ...stepResults],
       [...updatedSteering, ...postSteer],
+      nextUsage,
     );
   };
 
-  return runStep(1, initialMessages, [], [], []);
+  return runStep(1, initialMessages, [], [], [], {
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+  });
 };

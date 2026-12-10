@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   createLlmInvoker,
   createProviderRegistry,
+  isTransientLlmError,
   resolveProviderAndModel,
   streamCatCompletion,
 } from "./index.js";
@@ -202,5 +203,62 @@ describe("@cliai/providers", () => {
         onTextDelta: () => undefined,
       }),
     ).rejects.toThrow(/Missing API key/);
+  });
+
+  it("retries transient 429/503 errors when configured, reports token usage, and supports attachments", async () => {
+    expect(isTransientLlmError({ statusCode: 429 })).toBe(true);
+    expect(isTransientLlmError({ statusCode: 503 })).toBe(true);
+    expect(isTransientLlmError({ statusCode: 401 })).toBe(false);
+    expect(isTransientLlmError(new Error("429 rate limit exceeded"))).toBe(true);
+    expect(isTransientLlmError(new Error("API key missing"))).toBe(false);
+
+    let attempts = 0;
+    const flakyModel = new MockLanguageModelV1({
+      doStream: async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw Object.assign(new Error("429 rate limit"), { statusCode: 429 });
+        }
+        return {
+          stream: simulateReadableStream({
+            chunks: [
+              { type: "text-delta", textDelta: "recovered" },
+              {
+                type: "finish",
+                finishReason: "stop",
+                usage: { promptTokens: 12, completionTokens: 8 },
+              },
+            ],
+          }),
+          rawCall: { rawPrompt: null, rawSettings: {} },
+        };
+      },
+    });
+
+    const invoke = createLlmInvoker(flakyModel, {
+      retries: 2,
+      retryBaseDelayMs: 5,
+      timeoutMs: 5000,
+    });
+    const res = await invoke({
+      systemPrompt: "sys",
+      messages: [
+        {
+          role: "user",
+          content: "describe",
+          attachments: [
+            { path: "note.txt", mimeType: "text/plain", kind: "text", data: "hello" },
+            { path: "img.png", mimeType: "image/png", kind: "image", data: new Uint8Array([1, 2]) },
+            { path: "doc.pdf", mimeType: "application/pdf", kind: "file", data: new Uint8Array([3, 4]) },
+          ],
+        },
+      ],
+      tools: [],
+      onTextDelta: () => undefined,
+    });
+
+    expect(attempts).toBe(2);
+    expect(res.text).toBe("recovered");
+    expect(res.usage).toEqual({ promptTokens: 12, completionTokens: 8, totalTokens: 20 });
   });
 });

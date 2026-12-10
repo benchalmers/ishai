@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   analyzeBashCommand,
   createBuiltinTools,
   evaluateToolPolicy,
+  htmlToReadableText,
   isPathInsideDir,
 } from "./index.js";
 
@@ -157,6 +160,64 @@ describe("@cliai/tools", () => {
         ctx,
       );
       expect(ranged).toBe("2\n3");
+
+      // glob & grep tools
+      await mkdir(join(dir, "src"), { recursive: true });
+      await writeFile(join(dir, "src", "app.ts"), "export const greet = () => 'hello cliai';\n");
+      const globOut = await byName.glob!.execute({ pattern: "**/*.ts" }, ctx);
+      expect(globOut).toBe("src/app.ts");
+
+      const grepOut = await byName.grep!.execute(
+        { pattern: "hello cliai", include: "**/*.ts" },
+        ctx,
+      );
+      expect(grepOut).toContain("src/app.ts:1:");
+
+      // web_fetch tool with HTML stripping
+      expect(htmlToReadableText("<h1>Title</h1><script>evil()</script><p>Body &amp; text</p>")).toBe(
+        "Title\nBody & text",
+      );
+
+      const srv = createServer((req, res) => {
+        if (req.url === "/plain") {
+          res.writeHead(200, { "content-type": "text/plain" });
+          res.end("abcdefghij");
+          return;
+        }
+        if (req.url === "/missing") {
+          res.writeHead(404);
+          res.end("not found");
+          return;
+        }
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        res.end("<html><body><h1>Docs</h1><style>body{}</style><p>Hello web!</p></body></html>");
+      });
+      await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+      const { port } = srv.address() as AddressInfo;
+      try {
+        const fetched = await byName.web_fetch!.execute(
+          { url: `http://127.0.0.1:${port}/page` },
+          ctx,
+        );
+        expect(fetched).toContain("Docs");
+        expect(fetched).toContain("Hello web!");
+        expect(fetched).not.toContain("body{}");
+
+        const truncated = await byName.web_fetch!.execute(
+          { url: `http://127.0.0.1:${port}/plain`, maxChars: 5 },
+          ctx,
+        );
+        expect(truncated).toContain("...[truncated]");
+
+        await expect(
+          byName.web_fetch!.execute({ url: `http://127.0.0.1:${port}/missing` }, ctx),
+        ).rejects.toThrow(/HTTP 404/);
+        await expect(
+          byName.web_fetch!.execute({ url: "ftp://example.com/file" }, ctx),
+        ).rejects.toThrow(/Unsupported URL protocol/);
+      } finally {
+        await new Promise<void>((resolve) => srv.close(() => resolve()));
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

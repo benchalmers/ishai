@@ -485,6 +485,71 @@ describe("@cliai/cli integration", () => {
       });
       expect(sawSubagentsWhenDisabled).toBe(false);
 
+      // Session inspection, compaction, attachments, and shell completions
+      const sessList = await runCli(["--config", cfg, "session", "list"], { cwd: dir });
+      expect(sessList.stdout).toContain(parsed1.sessionId);
+      const sessListJson = await runCli(["--config", cfg, "session", "list", "--json"], { cwd: dir });
+      expect(JSON.parse(sessListJson.stdout).sessions.length).toBeGreaterThan(0);
+
+      const sessShow = await runCli(["--config", cfg, "session", "show", parsed1.sessionId], {
+        cwd: dir,
+      });
+      expect(sessShow.stdout).toContain(`Session: ${parsed1.sessionId}`);
+      const sessShowJson = await runCli(
+        ["--config", cfg, "session", "show", parsed1.sessionId, "--json"],
+        { cwd: dir },
+      );
+      expect(JSON.parse(sessShowJson.stdout).meta.sessionId).toBe(parsed1.sessionId);
+
+      const sessTree = await runCli(["--config", cfg, "session", "tree", parsed1.sessionId], {
+        cwd: dir,
+      });
+      expect(sessTree.stdout).toContain(parsed1.subId);
+
+      const sessExport = await runCli(["--config", cfg, "session", "export", parsed1.sessionId], {
+        cwd: dir,
+      });
+      expect(sessExport.stdout).toContain(`# cliai Session \`${parsed1.sessionId}\``);
+
+      const compacted = await runCli(
+        ["--config", cfg, "compact", "--session", parsed1.sessionId, "--json"],
+        {
+          cwd: dir,
+          overrides: {
+            streamCat: async () => "Compacted summary!",
+          },
+        },
+      );
+      expect(JSON.parse(compacted.stdout).summary).toBe("Compacted summary!");
+
+      await writeFile(join(dir, "pic.png"), Buffer.from([137, 80, 78, 71]));
+      await writeFile(join(dir, "doc.pdf"), Buffer.from("%PDF-1.4"));
+      const catAttach = await runCli(
+        ["--config", cfg, "cat", "--attach", "prompt.txt", "--attach", "pic.png", "--attach", "doc.pdf"],
+        {
+          cwd: dir,
+          stdinText: "See attached",
+          overrides: {
+            streamCat: async ({ attachments, onTextDelta }) => {
+              const out = `attached:${attachments?.map((a) => a.kind).join(",") ?? ""}`;
+              onTextDelta(out);
+              return out;
+            },
+          },
+        },
+      );
+      expect(catAttach.stdout).toBe("attached:text,image,file");
+
+      const bashComp = await runCli(["completion", "bash"], { cwd: dir });
+      expect(bashComp.stdout).toContain("complete -F _cliai_completions cliai");
+      const zshComp = await runCli(["completion", "zsh"], { cwd: dir });
+      expect(zshComp.stdout).toContain("#compdef cliai");
+      const pwshComp = await runCli(["completion", "pwsh"], { cwd: dir });
+      expect(pwshComp.stdout).toContain("Register-ArgumentCompleter");
+      await expect(runCli(["completion", "fish"], { cwd: dir })).rejects.toThrow(/Unsupported shell/);
+
+      await runCli(["--config", cfg, "session", "delete", parsed1.sessionId], { cwd: dir });
+
       // Test pause-mode pending question + `cliai answer --decide`
       await runCli(
         ["--config", cfg, "config", "set", "ui.nonInteractiveQuestionMode", "pause"],

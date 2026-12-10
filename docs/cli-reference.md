@@ -62,6 +62,10 @@ cliai agent [options] [<input-or-filename>]
 | `--webui-port <port>` | Port for the inline `--webui` server (defaults to an ephemeral port). |
 | `--codemode` / `--no-codemode` | Enable or disable Code Mode (`codemode` tool + `{{codemode}}` system prompt instructions; enabled by default). |
 | `--subagents` / `--no-subagents` | Enable or disable subagent delegation tools (`subagent_*`) and `{{subagents}}` system prompt instructions (enabled by default). |
+| `--attach <file>` | Attach a file (image, PDF, or text) to the prompt; repeatable (supported on `cat` and `agent`). |
+| `--max-steps <n>` | Maximum agent loop steps (default `20` or `agent.maxSteps` in `hconfig`). |
+| `--timeout <ms>` | Per-request LLM timeout in milliseconds (supported on `cat` and `agent`). |
+| `--retries <n>` | Retry count on transient 429/5xx errors; fails fast on 401/403/400 (supported on `cat` and `agent`). |
 
 - Accepts input from a string argument, a file path, or `stdin`.
 - Logs all turns, tool calls, and outputs to the session's JSONL log inside the `hconfig` state area.
@@ -182,4 +186,13 @@ cliai subagent wait <id> [--timeout <ms>]
 cliai subagent steer <id> <message> [--abort]
 cliai subagent cleanup <id>
 cliai subagent prompt
+
+# Session inspection, compaction, and shell completions
+cliai session list [--json]
+cliai session show [id] [--json]
+cliai session tree [id]
+cliai session export [id]
+cliai session delete <id>
+cliai compact [--session <id>] [--from <subid>] [--json]
+cliai completion <bash|zsh|pwsh>
 ```

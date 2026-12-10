@@ -1,5 +1,5 @@
-import type { LanguageModelV1 } from "@cliai/providers";
-import type { LlmInvokeFn } from "@cliai/core";
+import type { LanguageModelV1, LlmInvokerOptions } from "@cliai/providers";
+import type { LlmInvokeFn, MessageAttachment } from "@cliai/core";
 
 export interface GlobalCliOptions {
   readonly config?: string;
@@ -22,11 +22,14 @@ export interface CliRuntimeDeps {
   readonly stdout: NodeJS.WritableStream;
   readonly stderr: NodeJS.WritableStream;
   readonly isTTY: boolean;
-  readonly createLlm?: (model: LanguageModelV1) => LlmInvokeFn;
+  readonly createLlm?: (model: LanguageModelV1, options?: LlmInvokerOptions) => LlmInvokeFn;
   readonly streamCat?: (params: {
     readonly model: LanguageModelV1;
     readonly prompt: string;
+    readonly attachments?: readonly MessageAttachment[];
     readonly system?: string;
+    readonly retries?: number;
+    readonly timeoutMs?: number;
     readonly onTextDelta: (delta: string) => void;
   }) => Promise<string>;
 }

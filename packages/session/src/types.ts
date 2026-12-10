@@ -33,6 +33,12 @@ export const ToolResultSchema = z.object({
   isError: z.boolean(),
 });
 
+export const TokenUsageSchema = z.object({
+  promptTokens: z.number().int().nonnegative(),
+  completionTokens: z.number().int().nonnegative(),
+  totalTokens: z.number().int().nonnegative(),
+});
+
 export const SessionNodeSchema = z.object({
   subId: z.string(),
   parentSubId: z.string().nullable(),
@@ -40,6 +46,8 @@ export const SessionNodeSchema = z.object({
   assistantText: z.string(),
   toolCalls: z.array(ToolCallSchema).default([]),
   toolResults: z.array(ToolResultSchema).default([]),
+  usage: TokenUsageSchema.optional(),
+  isCompactionSummary: z.boolean().optional(),
   timestamp: z.string(),
 });
 

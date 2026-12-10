@@ -9,6 +9,8 @@ import {
   type QuestionPrompt,
   type ToolDefinition,
 } from "@cliai/core";
+import { createGlobTool, createGrepTool } from "./search.js";
+import { createWebFetchTool } from "./web-fetch.js";
 
 const execAsync = promisify(exec);
 
@@ -173,6 +175,9 @@ export const createBuiltinTools = (
   createReadTool() as unknown as ToolDefinition,
   createWriteTool() as unknown as ToolDefinition,
   createEditTool() as unknown as ToolDefinition,
+  createGlobTool() as unknown as ToolDefinition,
+  createGrepTool() as unknown as ToolDefinition,
+  createWebFetchTool() as unknown as ToolDefinition,
   createBashTool() as unknown as ToolDefinition,
   createCliaiTool(deps.runCliai) as unknown as ToolDefinition,
   createAskQuestionTool(deps.askQuestion) as unknown as ToolDefinition,

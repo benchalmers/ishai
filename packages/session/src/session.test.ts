@@ -5,14 +5,20 @@ import { join } from "node:path";
 import {
   appendNode,
   clearAbortSignal,
+  compactSession,
   consumeSteering,
   createSession,
   createSessionStore,
+  deleteSession,
   enqueueSteer,
+  estimateMessagesChars,
+  exportSessionMarkdown,
+  formatSessionTree,
   getBranchHistory,
   getLastSession,
   getSessionMeta,
   hasAbortSignal,
+  listNodes,
   listSessions,
   nodesToChatMessages,
   setPendingQuestion,
@@ -142,6 +148,48 @@ describe("@cliai/session", () => {
       });
       const msgs = nodesToChatMessages([node]);
       expect(msgs).toHaveLength(2);
+      expect(estimateMessagesChars(msgs)).toBe(2);
+
+      // Compaction preserves raw nodes while compacting effective chat history
+      const summaryNode = await compactSession(
+        store,
+        sessionId,
+        async (history) => `Summary of ${history.length} messages`,
+      );
+      expect(summaryNode.isCompactionSummary).toBe(true);
+
+      const postCompactNode = await appendNode(store, sessionId, {
+        parentSubId: summaryNode.subId,
+        userInput: "after compact",
+        assistantText: "after reply",
+        toolCalls: [],
+        toolResults: [],
+        usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+      });
+
+      const allRaw = await listNodes(store, sessionId);
+      expect(allRaw).toHaveLength(3);
+      const effectiveMsgs = nodesToChatMessages(
+        await getBranchHistory(store, sessionId, postCompactNode.subId),
+      );
+      expect(effectiveMsgs.map((m) => m.content)).toEqual([
+        "[Context compacted]",
+        "Summary of 2 messages",
+        "after compact",
+        "after reply",
+      ]);
+
+      const treeText = formatSessionTree(allRaw, postCompactNode.subId);
+      expect(treeText).toContain("[compact]");
+      expect(treeText).toContain("*HEAD*");
+
+      const currentMeta = (await getSessionMeta(store, sessionId))!;
+      const md = exportSessionMarkdown(currentMeta, allRaw);
+      expect(md).toContain(`# cliai Session \`${sessionId}\``);
+      expect(md).toContain("after compact");
+
+      await deleteSession(store, sessionId);
+      expect(await getSessionMeta(store, sessionId)).toBeNull();
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

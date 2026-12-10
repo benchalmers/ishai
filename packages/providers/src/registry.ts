@@ -2,9 +2,16 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { streamText, tool as aiTool, type CoreMessage, type LanguageModelV1 } from "ai";
+import { streamText, tool as aiTool, type CoreMessage, type LanguageModelV1, type UserContent } from "ai";
 import type { ProviderConfig, ProviderType } from "@cliai/config";
-import type { ChatMessage, LlmInvokeFn, ToolCallRecord, ToolDefinition } from "@cliai/core";
+import type {
+  ChatMessage,
+  LlmInvokeFn,
+  MessageAttachment,
+  TokenUsage,
+  ToolCallRecord,
+  ToolDefinition,
+} from "@cliai/core";
 
 export type ProviderAdapterFactory = (
   config: ProviderConfig,
@@ -129,6 +136,41 @@ export const createProviderRegistry = (): ProviderRegistry => {
   };
 };
 
+const buildUserContent = (
+  text: string,
+  attachments?: readonly MessageAttachment[],
+): UserContent => {
+  if (!attachments || attachments.length === 0) return text;
+  const parts: Array<
+    | { readonly type: "text"; readonly text: string }
+    | { readonly type: "image"; readonly image: Uint8Array; readonly mimeType?: string }
+    | { readonly type: "file"; readonly data: Uint8Array; readonly mimeType: string }
+  > = [{ type: "text", text }];
+
+  attachments.forEach((att) => {
+    if (att.kind === "text") {
+      parts.push({
+        type: "text",
+        text: `\n--- Attachment: ${att.path} ---\n${String(att.data)}\n`,
+      });
+    } else if (att.kind === "image") {
+      parts.push({
+        type: "image",
+        image: typeof att.data === "string" ? Buffer.from(att.data) : att.data,
+        mimeType: att.mimeType,
+      });
+    } else {
+      parts.push({
+        type: "file",
+        data: typeof att.data === "string" ? Buffer.from(att.data) : att.data,
+        mimeType: att.mimeType,
+      });
+    }
+  });
+
+  return parts;
+};
+
 const toCoreMessages = (messages: readonly ChatMessage[]): CoreMessage[] =>
   messages.map((msg): CoreMessage => {
     if (msg.role === "tool") {
@@ -150,7 +192,7 @@ const toCoreMessages = (messages: readonly ChatMessage[]): CoreMessage[] =>
     if (msg.role === "system") {
       return { role: "system", content: msg.content };
     }
-    return { role: "user", content: msg.content };
+    return { role: "user", content: buildUserContent(msg.content, msg.attachments) };
   });
 
 const toAiTools = (tools: readonly ToolDefinition[]) =>
@@ -167,36 +209,164 @@ const toAiTools = (tools: readonly ToolDefinition[]) =>
 const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
-export const createLlmInvoker = (model: LanguageModelV1): LlmInvokeFn =>
-  async ({ systemPrompt, messages, tools, signal, onTextDelta }) => {
+export const isTransientLlmError = (error: unknown): boolean => {
+  const err = error as { readonly statusCode?: number; readonly message?: string; readonly code?: string };
+  if (typeof err?.statusCode === "number") {
+    return err.statusCode === 429 || err.statusCode >= 500;
+  }
+  const msg = (err?.message ?? String(error)).toLowerCase();
+  if (
+    msg.includes("401") ||
+    msg.includes("403") ||
+    msg.includes("400") ||
+    msg.includes("api key") ||
+    msg.includes("unauthorized") ||
+    msg.includes("invalid")
+  ) {
+    return false;
+  }
+  return (
+    msg.includes("429") ||
+    msg.includes("rate limit") ||
+    msg.includes("502") ||
+    msg.includes("503") ||
+    msg.includes("504") ||
+    msg.includes("econnreset") ||
+    msg.includes("etimedout") ||
+    msg.includes("fetch failed")
+  );
+};
+
+const combineSignals = (
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): AbortSignal | undefined => {
+  if (!timeoutMs) return signal;
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (!signal) return timeoutSignal;
+  return AbortSignal.any([signal, timeoutSignal]);
+};
+
+const withTransientRetries = async <T>(
+  fn: () => Promise<T>,
+  retries: number,
+  baseDelayMs = 250,
+): Promise<T> => {
+  const attempt = async (remaining: number, delay: number): Promise<T> => {
+    try {
+      return await fn();
+    } catch (error) {
+      if (remaining <= 0 || !isTransientLlmError(error)) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      return attempt(remaining - 1, delay * 2);
+    }
+  };
+  return attempt(Math.max(0, retries), baseDelayMs);
+};
+
+export interface LlmInvokerOptions {
+  readonly retries?: number;
+  readonly timeoutMs?: number;
+  readonly retryBaseDelayMs?: number;
+}
+
+export const createLlmInvoker = (
+  model: LanguageModelV1,
+  invokerOptions: LlmInvokerOptions = {},
+): LlmInvokeFn =>
+  async ({ systemPrompt, messages, tools, signal, onTextDelta }) =>
+    withTransientRetries(
+      async () => {
+        let streamError: unknown;
+        const result = streamText({
+          model,
+          system: systemPrompt,
+          messages: toCoreMessages(messages),
+          tools: tools.length > 0 ? toAiTools(tools) : undefined,
+          abortSignal: combineSignals(signal, invokerOptions.timeoutMs),
+          maxRetries: 0,
+          onError: ({ error }) => {
+            streamError = error;
+          },
+        });
+
+        const textChunks: string[] = [];
+        const toolCalls: ToolCallRecord[] = [];
+        let usage: TokenUsage | undefined;
+
+        for await (const part of result.fullStream) {
+          if (part.type === "error") {
+            throw toError(part.error);
+          }
+          if (part.type === "text-delta") {
+            textChunks.push(part.textDelta);
+            onTextDelta(part.textDelta);
+          } else if (part.type === "tool-call") {
+            toolCalls.push({
+              id: part.toolCallId,
+              name: part.toolName,
+              args: (part.args ?? {}) as Readonly<Record<string, unknown>>,
+            });
+          } else if (part.type === "finish" && part.usage) {
+            const promptTokens = Number.isFinite(part.usage.promptTokens) ? part.usage.promptTokens : 0;
+            const completionTokens = Number.isFinite(part.usage.completionTokens) ? part.usage.completionTokens : 0;
+            usage = {
+              promptTokens,
+              completionTokens,
+              totalTokens: promptTokens + completionTokens,
+            };
+          }
+        }
+
+        if (streamError !== undefined) {
+          throw toError(streamError);
+        }
+
+        return {
+          text: textChunks.join(""),
+          toolCalls,
+          usage,
+        };
+      },
+      invokerOptions.retries ?? 0,
+      invokerOptions.retryBaseDelayMs ?? 250,
+    );
+
+export const streamCatCompletion = async (params: {
+  readonly model: LanguageModelV1;
+  readonly prompt: string;
+  readonly attachments?: readonly MessageAttachment[];
+  readonly system?: string;
+  readonly signal?: AbortSignal;
+  readonly retries?: number;
+  readonly timeoutMs?: number;
+  readonly onTextDelta: (delta: string) => void;
+}): Promise<string> =>
+  withTransientRetries(async () => {
     let streamError: unknown;
     const result = streamText({
-      model,
-      system: systemPrompt,
-      messages: toCoreMessages(messages),
-      tools: tools.length > 0 ? toAiTools(tools) : undefined,
-      abortSignal: signal,
+      model: params.model,
+      system: params.system,
+      messages: [
+        { role: "user", content: buildUserContent(params.prompt, params.attachments) },
+      ],
+      abortSignal: combineSignals(params.signal, params.timeoutMs),
       maxRetries: 0,
       onError: ({ error }) => {
         streamError = error;
       },
     });
 
-    const textChunks: string[] = [];
-    const toolCalls: ToolCallRecord[] = [];
+    const chunks: string[] = [];
     for await (const part of result.fullStream) {
       if (part.type === "error") {
         throw toError(part.error);
       }
       if (part.type === "text-delta") {
-        textChunks.push(part.textDelta);
-        onTextDelta(part.textDelta);
-      } else if (part.type === "tool-call") {
-        toolCalls.push({
-          id: part.toolCallId,
-          name: part.toolName,
-          args: (part.args ?? {}) as Readonly<Record<string, unknown>>,
-        });
+        chunks.push(part.textDelta);
+        params.onTextDelta(part.textDelta);
       }
     }
 
@@ -204,45 +374,5 @@ export const createLlmInvoker = (model: LanguageModelV1): LlmInvokeFn =>
       throw toError(streamError);
     }
 
-    return {
-      text: textChunks.join(""),
-      toolCalls,
-    };
-  };
-
-export const streamCatCompletion = async (params: {
-  readonly model: LanguageModelV1;
-  readonly prompt: string;
-  readonly system?: string;
-  readonly signal?: AbortSignal;
-  readonly onTextDelta: (delta: string) => void;
-}): Promise<string> => {
-  let streamError: unknown;
-  const result = streamText({
-    model: params.model,
-    system: params.system,
-    prompt: params.prompt,
-    abortSignal: params.signal,
-    maxRetries: 0,
-    onError: ({ error }) => {
-      streamError = error;
-    },
-  });
-
-  const chunks: string[] = [];
-  for await (const part of result.fullStream) {
-    if (part.type === "error") {
-      throw toError(part.error);
-    }
-    if (part.type === "text-delta") {
-      chunks.push(part.textDelta);
-      params.onTextDelta(part.textDelta);
-    }
-  }
-
-  if (streamError !== undefined) {
-    throw toError(streamError);
-  }
-
-  return chunks.join("");
-};
+    return chunks.join("");
+  }, params.retries ?? 0);

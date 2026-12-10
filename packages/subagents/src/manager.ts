@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createSession, createSessionStore, enqueueSteer } from "@cliai/session";
 import { SUBAGENT_MESSAGES } from "./messages.js";
@@ -51,7 +51,23 @@ export const createSubagentManager = (
 
   const saveRecord = async (record: SubagentRecord): Promise<SubagentRecord> => {
     await mkdir(getRecordDir(record.id), { recursive: true });
-    await writeFile(getMetaPath(record.id), `${JSON.stringify(record, null, 2)}\n`, "utf8");
+    const target = getMetaPath(record.id);
+    const content = `${JSON.stringify(record, null, 2)}\n`;
+    const tmp = `${target}.${shortId()}.tmp`;
+    await writeFile(tmp, content, "utf8");
+    const tryRename = async (attemptsLeft: number): Promise<void> => {
+      try {
+        await rename(tmp, target);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if ((code === "EPERM" || code === "EBUSY") && attemptsLeft > 0) {
+          await new Promise((r) => setTimeout(r, 15));
+          return tryRename(attemptsLeft - 1);
+        }
+        await writeFile(target, content, "utf8");
+      }
+    };
+    await tryRename(3);
     return record;
   };
 

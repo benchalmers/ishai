@@ -2,9 +2,23 @@ import type { z } from "zod";
 
 export type MessageRole = "system" | "user" | "assistant" | "tool";
 
+export interface MessageAttachment {
+  readonly path: string;
+  readonly mimeType: string;
+  readonly kind: "image" | "file" | "text";
+  readonly data: Uint8Array | string;
+}
+
+export interface TokenUsage {
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+  readonly totalTokens: number;
+}
+
 export interface ChatMessage {
   readonly role: MessageRole;
   readonly content: string;
+  readonly attachments?: readonly MessageAttachment[];
   readonly toolCallId?: string;
   readonly toolName?: string;
 }
@@ -69,12 +83,13 @@ export type AgentEvent =
   | { readonly type: "tool-result"; readonly id: string; readonly name: string; readonly output: string; readonly isError: boolean }
   | { readonly type: "steer"; readonly id: string; readonly message: string }
   | { readonly type: "question"; readonly prompt: QuestionPrompt }
-  | { readonly type: "done"; readonly sessionId: string; readonly subId?: string; readonly text: string }
+  | { readonly type: "done"; readonly sessionId: string; readonly subId?: string; readonly text: string; readonly usage?: TokenUsage }
   | { readonly type: "error"; readonly message: string };
 
 export interface LlmTurnResult {
   readonly text: string;
   readonly toolCalls: readonly ToolCallRecord[];
+  readonly usage?: TokenUsage;
 }
 
 export type LlmInvokeFn = (params: {

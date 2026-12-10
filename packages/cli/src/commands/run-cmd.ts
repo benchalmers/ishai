@@ -32,9 +32,11 @@ import {
 import {
   appendNode,
   clearAbortSignal,
+  compactSession,
   consumeSteering,
   createSession,
   createSessionStore,
+  estimateMessagesChars,
   getBranchHistory,
   getLastSession,
   getSessionMeta,
@@ -53,12 +55,18 @@ import {
   formatStreamChunk,
   promptToolApproval,
 } from "@cliai/ui";
+import { loadAttachments } from "../attachments.js";
 import { createDebugLogger } from "../debug.js";
 import { resolveTextInput } from "../io.js";
 import { CLI_MESSAGES } from "../messages.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 
 const execFileAsync = promisify(execFile);
+
+const collectOption = (value: string, previous: readonly string[]): readonly string[] => [
+  ...previous,
+  value,
+];
 
 export const registerRunCommands = (
   program: Command,
@@ -78,6 +86,9 @@ export const registerRunCommands = (
     .option("--provider <provider>", "Provider override")
     .option("--model <model>", "Model override")
     .option("--system <text>", "Optional system prompt")
+    .option("--attach <file>", "Attach a file (image, PDF, or text); repeatable", collectOption, [])
+    .option("--timeout <ms>", "Request timeout in milliseconds")
+    .option("--retries <n>", "Retry count on transient 429/5xx errors")
     .option("-f, --format", "Format output (equivalent to piping through cliai format)")
     .option("--json", "Emit JSON output")
     .action(
@@ -87,6 +98,9 @@ export const registerRunCommands = (
           readonly provider?: string;
           readonly model?: string;
           readonly system?: string;
+          readonly attach?: readonly string[];
+          readonly timeout?: string;
+          readonly retries?: string;
           readonly format?: boolean;
           readonly json?: boolean;
         },
@@ -129,6 +143,14 @@ export const registerRunCommands = (
           apiKey,
         );
 
+        const attachments = await loadAttachments(opts.attach, deps.cwd);
+        const timeoutMs = opts.timeout
+          ? Number.parseInt(opts.timeout, 10)
+          : config.agent.timeoutMs;
+        const retries = opts.retries
+          ? Number.parseInt(opts.retries, 10)
+          : config.agent.retries;
+
         const useJson = Boolean(opts.json || globals.json);
         const useFormat = Boolean(opts.format || globals.format) && !useJson;
         const runner = deps.streamCat ?? streamCatCompletion;
@@ -136,7 +158,10 @@ export const registerRunCommands = (
         const text = await runner({
           model,
           prompt,
+          attachments,
           system: opts.system,
+          timeoutMs,
+          retries,
           onTextDelta: (delta) => {
             if (!useJson) {
               deps.stdout.write(
@@ -187,6 +212,10 @@ export const registerRunCommands = (
     .option("--no-codemode", "Disable Code Mode tool and system prompt instructions")
     .option("--subagents", "Enable subagent delegation tools and system prompt instructions")
     .option("--no-subagents", "Disable subagent delegation tools and system prompt instructions")
+    .option("--attach <file>", "Attach a file (image, PDF, or text); repeatable", collectOption, [])
+    .option("--max-steps <n>", "Maximum agent loop steps")
+    .option("--timeout <ms>", "Per-request LLM timeout in milliseconds")
+    .option("--retries <n>", "Retry count on transient 429/5xx errors")
     .option("-f, --format", "Format output (equivalent to piping through cliai format)")
     .option("--json", "Emit final JSON result")
     .option("--jsonl", "Emit JSONL event stream")
@@ -210,6 +239,10 @@ export const registerRunCommands = (
           readonly webuiPort?: string;
           readonly codemode?: boolean;
           readonly subagents?: boolean;
+          readonly attach?: readonly string[];
+          readonly maxSteps?: string;
+          readonly timeout?: string;
+          readonly retries?: string;
           readonly format?: boolean;
           readonly json?: boolean;
           readonly jsonl?: boolean;
@@ -524,17 +557,57 @@ export const registerRunCommands = (
             }
           };
 
-          const llm = deps.createLlm ? deps.createLlm(model) : createLlmInvoker(model);
+          const invokerOptions = {
+            timeoutMs: opts.timeout ? Number.parseInt(opts.timeout, 10) : config.agent.timeoutMs,
+            retries: opts.retries ? Number.parseInt(opts.retries, 10) : config.agent.retries,
+          };
+          const maxSteps = opts.maxSteps
+            ? Number.parseInt(opts.maxSteps, 10)
+            : config.agent.maxSteps;
+          const attachments = await loadAttachments(opts.attach, deps.cwd);
+
+          let effectiveParentSubId = parentSubId;
+          let effectiveHistory = history;
+          if (
+            config.agent.autoCompactChars > 0 &&
+            estimateMessagesChars(history) > config.agent.autoCompactChars
+          ) {
+            debug.log("session", "auto-compacting session history", {
+              chars: estimateMessagesChars(history),
+              threshold: config.agent.autoCompactChars,
+            });
+            const compactRunner = deps.streamCat ?? streamCatCompletion;
+            const summaryNode = await compactSession(
+              store,
+              sessionMeta.sessionId,
+              async (msgs) =>
+                compactRunner({
+                  model,
+                  system: "Summarize the conversation concisely so the agent can continue.",
+                  prompt: msgs.map((m) => `${m.role}: ${m.content}`).join("\n\n"),
+                  onTextDelta: () => undefined,
+                }),
+              parentSubId,
+            );
+            effectiveParentSubId = summaryNode.subId;
+            effectiveHistory = nodesToChatMessages([summaryNode]);
+          }
+
+          const llm = deps.createLlm
+            ? deps.createLlm(model, invokerOptions)
+            : createLlmInvoker(model, invokerOptions);
 
           const loopResult = await runAgentLoop({
             sessionId: sessionMeta.sessionId,
-            parentSubId,
+            parentSubId: effectiveParentSubId,
             systemPrompt,
-            history,
+            history: effectiveHistory,
             userInput,
+            attachments,
             registry: kernel.registry,
             cwd: deps.cwd,
             configDir: area.currentDir,
+            maxSteps,
             llm,
             evaluatePolicy: evaluateToolDecision,
             consumeSteering: () => consumeSteering(store, sessionMeta.sessionId),
@@ -547,11 +620,12 @@ export const registerRunCommands = (
           });
 
           const savedNode = await appendNode(store, sessionMeta.sessionId, {
-            parentSubId,
+            parentSubId: effectiveParentSubId,
             userInput,
             assistantText: loopResult.finalText,
             toolCalls: loopResult.toolCalls,
             toolResults: loopResult.toolResults,
+            usage: loopResult.usage,
           });
 
           if (useJson) {
@@ -560,8 +634,9 @@ export const registerRunCommands = (
                 {
                   sessionId: sessionMeta.sessionId,
                   subId: savedNode.subId,
-                  parentSubId,
+                  parentSubId: effectiveParentSubId,
                   text: loopResult.finalText,
+                  usage: loopResult.usage,
                   toolCalls: loopResult.toolCalls,
                   toolResults: loopResult.toolResults,
                 },

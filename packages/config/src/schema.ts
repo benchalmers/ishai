@@ -120,6 +120,13 @@ export const SubagentsConfigSchema = z.object({
   enabled: z.boolean().default(true),
 });
 
+export const AgentRuntimeConfigSchema = z.object({
+  maxSteps: z.number().int().positive().default(20),
+  timeoutMs: z.number().int().positive().optional(),
+  retries: z.number().int().min(0).default(0),
+  autoCompactChars: z.number().int().min(0).default(0),
+});
+
 export const CliaiConfigSchema = z.object({
   defaultProvider: z.string().optional(),
   defaultModel: z.string().optional(),
@@ -133,6 +140,7 @@ export const CliaiConfigSchema = z.object({
   webmcp: WebMcpConfigSchema.default({}),
   codemode: CodemodeConfigSchema.default({}),
   subagents: SubagentsConfigSchema.default({}),
+  agent: AgentRuntimeConfigSchema.default({}),
 });
 
 export type CliaiConfig = z.infer<typeof CliaiConfigSchema>;

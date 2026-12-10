@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { registerCodemodeCommands } from "./commands/codemode-cmd.js";
+import { registerCompletionCommand } from "./commands/completion-cmd.js";
 import { registerConfigCommands } from "./commands/config-cmd.js";
 import { registerMcpCommands } from "./commands/mcp-cmd.js";
 import { registerPluginCommands } from "./commands/plugin-cmd.js";
@@ -7,6 +8,7 @@ import { registerPromptAndSkillCommands } from "./commands/prompt-cmd.js";
 import { registerProviderCommands } from "./commands/provider-cmd.js";
 import { registerRunCommands } from "./commands/run-cmd.js";
 import { registerSessionCommands } from "./commands/session-cmd.js";
+import { registerSessionManagementCommands } from "./commands/session-mgmt-cmd.js";
 import { registerSubagentCommands } from "./commands/subagent-cmd.js";
 import { registerWebMcpAndUiCommands } from "./commands/webmcp-cmd.js";
 import { CLI_MESSAGES } from "./messages.js";
@@ -37,10 +39,12 @@ export const createCliProgram = (deps: CliRuntimeDeps): Command => {
   registerPluginCommands(program, deps, getGlobals);
   registerPromptAndSkillCommands(program, deps, getGlobals);
   registerSessionCommands(program, deps, getGlobals);
+  registerSessionManagementCommands(program, deps, getGlobals);
   registerMcpCommands(program, deps, getGlobals);
   registerWebMcpAndUiCommands(program, deps, getGlobals);
   registerCodemodeCommands(program, deps, getGlobals);
   registerSubagentCommands(program, deps, getGlobals);
+  registerCompletionCommand(program, deps);
   registerRunCommands(program, deps, getGlobals);
 
   return program;

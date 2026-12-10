@@ -9,6 +9,9 @@ All built-in tools are registered through the `plugish` tool hook so plugins can
 | Tool | Category | Purpose |
 | --- | --- | --- |
 | `read` | Read-only | Read file contents (with optional line ranges). |
+| `glob` | Read-only | Cross-platform glob file discovery inside the workspace. |
+| `grep` | Read-only | Cross-platform regex content search returning `file:line: text`. |
+| `web_fetch` | Read-only | Fetch HTTP/HTTPS URLs and strip HTML to readable text/Markdown. |
 | `write` | Mutating | Create or overwrite files. |
 | `edit` | Mutating | Targeted text replacement inside existing files. |
 | `bash` | Mutating | Execute shell commands with captured stdout/stderr and exit code. |
