@@ -176,6 +176,7 @@ export const registerRunCommands = (
     .option("--system-file <path>", "Load system prompt template from file")
     .option("--system-raw <text>", "Use raw system prompt without template rendering")
     .option("--auto", "Auto-approve allowed/ask tools")
+    .option("--yolo", "Allow all tool calls without permission prompts (bypasses workspace sandbox)")
     .option("--readonly", "Restrict tools to read-only operations")
     .option("--autonomous", "Auto-select 'Let agent decide' on agent questions")
     .option("--webui", "Start an inline Web UI server for answering agent questions (off by default)")
@@ -196,6 +197,7 @@ export const registerRunCommands = (
           readonly systemFile?: string;
           readonly systemRaw?: string;
           readonly auto?: boolean;
+          readonly yolo?: boolean;
           readonly readonly?: boolean;
           readonly autonomous?: boolean;
           readonly webui?: boolean;
@@ -475,10 +477,17 @@ export const registerRunCommands = (
             configDir: area.currentDir,
             llm,
             evaluatePolicy: async (tool, args) => {
-              const action = evaluateToolPolicy(tool.name, tool.category, config.tools, {
-                auto: opts.auto,
-                readonly: opts.readonly,
-              });
+              const action = evaluateToolPolicy(
+                tool.name,
+                tool.category,
+                config.tools,
+                {
+                  auto: opts.auto,
+                  readonly: opts.readonly,
+                  yolo: Boolean(opts.yolo || globals.yolo),
+                },
+                { cwd: deps.cwd, args },
+              );
               if (action === "allow" || action === "deny") return action;
               if (!deps.isTTY) return "deny";
               return promptToolApproval(tool.name, args, {

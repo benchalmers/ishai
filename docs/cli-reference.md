@@ -55,6 +55,7 @@ cliai agent [options] [<input-or-filename>]
 | `--system-file <path>` | Load system prompt template from a file. |
 | `--system-raw <text>` | Bypass template expansion and use raw system prompt text. |
 | `--auto` | Auto-approve mutating tool calls for this run. |
+| `--yolo` | Allow all tool calls without permission prompts (bypasses workspace sandbox, sensitive commands, and deny rules). |
 | `--readonly` | Restrict tools to read-only operations. |
 | `--autonomous` | Non-interactive mode: auto-selects *"Let agent decide"* on agent questions. |
 | `--webui` | Opt-in: start an inline Web UI server for answering agent questions in the browser (off by default). |

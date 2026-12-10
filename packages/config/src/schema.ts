@@ -31,8 +31,21 @@ export const ToolPolicyActionSchema = z.enum(["allow", "ask", "deny"]);
 
 export type ToolPolicyAction = z.infer<typeof ToolPolicyActionSchema>;
 
+export const DEFAULT_SENSITIVE_COMMANDS: readonly string[] = [
+  "ssh",
+  "scp",
+  "sftp",
+  "rsync",
+  "sudo",
+  "su",
+  "doas",
+  "runas",
+];
+
 export const ToolsConfigSchema = z.object({
   defaultPolicy: ToolPolicyActionSchema.default("ask"),
+  workspaceSandbox: z.boolean().default(true),
+  sensitiveCommands: z.array(z.string()).default([...DEFAULT_SENSITIVE_COMMANDS]),
   policy: z.record(ToolPolicyActionSchema).default({
     read: "allow",
     write: "ask",

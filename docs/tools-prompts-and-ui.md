@@ -15,15 +15,19 @@ All built-in tools are registered through the `plugish` tool hook so plugins can
 | `cliai` | Orchestration | Invoke `cliai` subcommands or spawn isolated/branched sub-agent runs (`cliai agent --new` / `--from`) inheriting `--config` and lineage metadata. |
 | `ask_question` | Interactive | Present a structured multiple-choice question to the user (with a built-in *"Let agent decide"* option). |
 
-### Tool Permission Policy
+### Tool Permission Policy & Workspace Sandbox
 
 Permissions are configured in `hconfig` and evaluated before every tool call:
 
-- **Default**: Read-only tools (`read`) are `allow`; mutating tools (`write`, `edit`, `bash`) follow configurable `allow | ask | deny` rules (including per-tool or command-pattern rules).
+- **Workspace-aware sandbox (enabled by default, `tools.workspaceSandbox: true`)**:
+  - `read`: `allow`
+  - `write` / `edit`: automatically `allow` when the target path resolves inside `pwd` (`cwd`); `ask` when targeting paths outside `pwd`.
+  - `bash`: automatically `allow` for commands operating inside `pwd` (including general web access like `curl` / `https://...`); `ask` for sensitive commands (`tools.sensitiveCommands`, defaulting to `ssh`, `scp`, `sftp`, `rsync`, `sudo`, `su`, `doas`, `runas`) or paths escaping `pwd` (`..`, `~`, `$HOME`, external absolute paths).
 - **CLI overrides**:
-  - `--auto`: Auto-approves all allowed/ask tools for the invocation.
+  - `--yolo`: Allows **all** tool calls without prompts (bypasses workspace sandbox, sensitive commands, and deny rules).
+  - `--auto`: Auto-approves all non-denied tools for the invocation.
   - `--readonly`: Denies all mutating tools for the invocation.
-- **Non-interactive fallback**: When `stdin`/`/dev/tty` is unavailable and a tool evaluates to `ask`, policy controls whether to fail safely (default) or follow `--auto`.
+- **Non-interactive fallback**: When `stdin`/`/dev/tty` is unavailable and a tool evaluates to `ask`, it safely denies unless `--auto` or `--yolo` is passed.
 
 ## Composable Prompt Templates (`@cliai/prompts`)
 
