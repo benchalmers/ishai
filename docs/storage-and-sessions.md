@@ -4,21 +4,22 @@
 
 ## Hybrid `hconfig` Directory Layout
 
-All state in `cliai` lives inside the [`hconfig`](https://github.com/benchalmers/hconfig) area — there is no external database or hidden state elsewhere on the machine. Passing `--config <dir>` points both config resolution and session state at an ad-hoc directory (ideal for isolated tests, CI, or project-specific agents).
+All state in `cliai` lives inside the active [`hconfig`](https://github.com/benchalmers/hconfig) scope (`$HCONFIG_DIR` / `$env:HCONFIG_DIR`, falling back to `~/.hconfig`, or overridden with `--config <dir>`) under the `.cliai/` logical namespace — there is no external database or hidden state elsewhere on the machine.
 
 ```text
-<hconfig-dir>/
-├── config.json                     # Hierarchical settings (defaults, provider refs, tool policies, plugins, prompt templates)
-├── secrets.json                    # User-level direct API keys (chmod 0600, always gitignored)
-└── state/                          # Append-only runtime state managed by @cliai/session
-    ├── last-session.json           # Pointer to the most recently used { sessionId, subId }
-    └── sessions/
-        └── <sessionId>/
-            ├── meta.json           # Session metadata, enabled skills, active head subId, creation timestamp
-            ├── nodes.jsonl         # Append-only log of interaction nodes (subid, parentSubId, messages, tool calls, usage)
-            ├── steer.jsonl         # Append-only steering queue written by `cliai steer`
-            ├── steer.cursor        # Last consumed line/offset in steer.jsonl
-            └── abort.signal        # Optional ephemeral signal file created by `cliai steer --abort`
+$HCONFIG_DIR/ (e.g. ~/.hconfig or ~/.hconfig/work)
+└── .cliai/
+    ├── config.json                 # Hierarchical settings (inherits from parent hconfig scopes)
+    ├── secrets.json                # User-level direct API keys (chmod 0600, inherits from parent scopes)
+    └── state/                      # Append-only runtime state managed by @cliai/session
+        ├── last-session.json       # Pointer to the most recently used { sessionId, subId }
+        └── sessions/
+            └── <sessionId>/
+                ├── meta.json       # Session metadata, enabled skills, active head subId, creation timestamp
+                ├── nodes.jsonl     # Append-only log of interaction nodes (subid, parentSubId, messages, tool calls, usage)
+                ├── steer.jsonl     # Append-only steering queue written by `cliai steer`
+                ├── steer.cursor    # Last consumed line/offset in steer.jsonl
+                └── abort.signal    # Optional ephemeral signal file created by `cliai steer --abort`
 ```
 
 ### Credentials & Secrets

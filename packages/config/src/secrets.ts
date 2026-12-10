@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { ConfigArea } from "./area.js";
@@ -7,16 +7,27 @@ const SecretsSchema = z.record(z.string());
 
 export type SecretsMap = Readonly<Record<string, string>>;
 
+const SECRETS_LOGICAL_PATH = ".cliai/secrets.json";
+
 const getSecretsPath = (area: ConfigArea): string =>
-  join(area.rootDir, "secrets.json");
+  join(area.currentDir, ".cliai", "secrets.json");
 
 export const loadSecrets = async (area: ConfigArea): Promise<SecretsMap> => {
   try {
-    const raw = await readFile(getSecretsPath(area), "utf8");
+    const raw = await area.hconfig.readTextFile(SECRETS_LOGICAL_PATH);
     return SecretsSchema.parse(JSON.parse(raw));
   } catch (error) {
+    const tag = (error as { readonly _tag?: string })?._tag;
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") return {};
+    const message = error instanceof Error ? error.message : String(error);
+    if (
+      code === "ENOENT" ||
+      tag === "ConfigNotFoundError" ||
+      message.includes("ConfigNotFoundError") ||
+      message.includes("not found")
+    ) {
+      return {};
+    }
     throw error;
   }
 };

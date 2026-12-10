@@ -46,7 +46,7 @@ describe("@cliai/config", () => {
       const reloaded = await loadConfig(area);
       expect(reloaded.defaultProvider).toBe("bifrost");
       expect(reloaded.defaultModel).toBe("gpt-4o");
-      expect(area.stateDir).toBe(join(dir, ".cliai", "state"));
+      expect(area.stateDir).toBe(join(dir, ".cliai", ".cliai", "state"));
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -85,7 +85,7 @@ describe("@cliai/config", () => {
       ).toBe("sk-secret-123");
       expect(resolveSecret("raw-key", { env: {}, secrets })).toBe("raw-key");
 
-      const info = await stat(join(dir, ".cliai", "secrets.json"));
+      const info = await stat(join(dir, ".cliai", ".cliai", "secrets.json"));
       expect(info.isFile()).toBe(true);
 
       const afterDelete = await deleteSecret(area, "bifrost");
@@ -108,6 +108,33 @@ describe("@cliai/config", () => {
       });
       const inherited = await loadConfig(childArea);
       expect(inherited.defaultProvider).toBe("bifrost");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("uses HCONFIG_DIR natively and falls back to ~/.hconfig instead of ~/.cliai/.cliai", async () => {
+    const dir = await makeTempDir();
+    try {
+      const hconfigScope = join(dir, ".hconfig", "work");
+      const envArea = await createConfigArea({
+        homeDir: dir,
+        env: { HCONFIG_DIR: hconfigScope },
+      });
+      expect(envArea.currentDir).toBe(hconfigScope);
+      expect(envArea.rootDir).toBe(join(dir, ".hconfig"));
+      expect(envArea.stateDir).toBe(join(hconfigScope, ".cliai", "state"));
+
+      await saveConfig(envArea, setConfigValue(DEFAULT_CONFIG, "defaultModel", "gpt-4o"));
+      const cfgFile = await stat(join(hconfigScope, ".cliai", "config.json"));
+      expect(cfgFile.isFile()).toBe(true);
+
+      const fallbackArea = await createConfigArea({
+        homeDir: dir,
+        env: {},
+      });
+      expect(fallbackArea.currentDir).toBe(join(dir, ".hconfig"));
+      expect(fallbackArea.stateDir).toBe(join(dir, ".hconfig", ".cliai", "state"));
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

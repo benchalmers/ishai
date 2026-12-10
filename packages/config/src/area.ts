@@ -32,21 +32,22 @@ const hasDotAncestor = (targetDir: string): boolean => {
 
 const ensureDotScopedDir = (rawDir: string): string => {
   const resolved = resolve(rawDir);
-  return hasDotAncestor(resolved) ? resolved : join(resolved, ".cliai");
+  return hasDotAncestor(resolved) ? resolved : join(resolved, ".hconfig");
 };
 
 export const createConfigArea = async (
   options: CreateConfigAreaOptions = {},
 ): Promise<ConfigArea> => {
   const home = options.homeDir ?? homedir();
-  const envDir = options.env?.CLIAI_CONFIG_DIR ?? options.env?.HCONFIG_DIR;
-  const rawDir = options.configDir ?? envDir ?? join(home, ".cliai");
+  const envSource = options.env ?? process.env;
+  const envDir = envSource.CLIAI_CONFIG_DIR ?? envSource.HCONFIG_DIR;
+  const rawDir = options.configDir ?? envDir ?? join(home, ".hconfig");
   const currentDir = ensureDotScopedDir(rawDir);
 
   await mkdir(currentDir, { recursive: true });
   const hconfig = createHConfig({ dir: currentDir });
   const ctx = await hconfig.getContext();
-  const stateDir = join(ctx.rootDir, "state");
+  const stateDir = join(ctx.currentDir, ".cliai", "state");
   await mkdir(stateDir, { recursive: true });
 
   return {
