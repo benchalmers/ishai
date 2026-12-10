@@ -361,6 +361,44 @@ describe("@cliai/cli integration", () => {
       expect(debugAgent.stderr).toContain("tool: finished");
       expect(debugAgent.stderr).toContain("turn: completed");
 
+      // --format flag on cat and agent (equivalent to piping through `cliai format`)
+      const fmtCat = await runCli(["--config", cfg, "cat", "--format"], {
+        cwd: dir,
+        stdinText: "fmt-cat",
+        overrides: {
+          streamCat: async ({ onTextDelta }) => {
+            onTextDelta("formatted-cat-reply");
+            return "formatted-cat-reply";
+          },
+        },
+      });
+      expect(fmtCat.stdout).toBe("formatted-cat-reply");
+
+      let fmtStep = 0;
+      const fmtAgent = await runCli(
+        ["--config", cfg, "agent", "--format", "--auto", "Formatted run"],
+        {
+          cwd: dir,
+          overrides: {
+            createLlm: () => async ({ onTextDelta }) => {
+              fmtStep += 1;
+              if (fmtStep === 1) {
+                return {
+                  text: "",
+                  toolCalls: [{ id: "fmt-tc-1", name: "read", args: { path: "prompt.txt" } }],
+                };
+              }
+              onTextDelta("formatted-agent-reply");
+              return { text: "formatted-agent-reply", toolCalls: [] };
+            },
+          },
+        },
+      );
+      expect(fmtAgent.stdout).toContain("[session]");
+      expect(fmtAgent.stdout).toContain("[tool] read");
+      expect(fmtAgent.stdout).toContain("[result] read");
+      expect(fmtAgent.stdout).toContain("formatted-agent-reply");
+
       // Test pause-mode pending question + `cliai answer --decide`
       await runCli(
         ["--config", cfg, "config", "set", "ui.nonInteractiveQuestionMode", "pause"],

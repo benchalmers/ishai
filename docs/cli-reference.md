@@ -14,6 +14,7 @@ Every `cliai` command resolves omitted flags from the [`hconfig`](https://github
 | `-q, --quiet` | Suppress diagnostic output on `stderr`. |
 | `-v, --verbose` | Emit detailed traces on `stderr`. |
 | `-d, --debug` | Emit timestamped debug logs (config, provider, session, LLM & tool timings) on `stderr`. |
+| `-f, --format` | Format output on `stdout` (equivalent to piping through `cliai format`). |
 | `--json` | Emit a single structured JSON result object on `stdout`. |
 | `--jsonl` | Stream structured JSONL events on `stdout`. |
 

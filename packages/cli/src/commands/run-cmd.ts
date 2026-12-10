@@ -45,7 +45,12 @@ import {
 import { createBuiltinTools, evaluateToolPolicy } from "@cliai/tools";
 import { createMcpPlugin } from "@cliai/plugin-mcp";
 import { startWebUiServer, type WebUiServer } from "@cliai/plugin-webui";
-import { createTerminalQuestionUi, promptToolApproval } from "@cliai/ui";
+import {
+  createTerminalQuestionUi,
+  formatAgentEvent,
+  formatStreamChunk,
+  promptToolApproval,
+} from "@cliai/ui";
 import { createDebugLogger } from "../debug.js";
 import { resolveTextInput } from "../io.js";
 import { CLI_MESSAGES } from "../messages.js";
@@ -71,6 +76,7 @@ export const registerRunCommands = (
     .option("--provider <provider>", "Provider override")
     .option("--model <model>", "Model override")
     .option("--system <text>", "Optional system prompt")
+    .option("-f, --format", "Format output (equivalent to piping through cliai format)")
     .option("--json", "Emit JSON output")
     .action(
       async (
@@ -79,6 +85,7 @@ export const registerRunCommands = (
           readonly provider?: string;
           readonly model?: string;
           readonly system?: string;
+          readonly format?: boolean;
           readonly json?: boolean;
         },
       ) => {
@@ -121,6 +128,7 @@ export const registerRunCommands = (
         );
 
         const useJson = Boolean(opts.json || globals.json);
+        const useFormat = Boolean(opts.format || globals.format) && !useJson;
         const runner = deps.streamCat ?? streamCatCompletion;
         const startedAt = Date.now();
         const text = await runner({
@@ -128,7 +136,11 @@ export const registerRunCommands = (
           prompt,
           system: opts.system,
           onTextDelta: (delta) => {
-            if (!useJson) deps.stdout.write(delta);
+            if (!useJson) {
+              deps.stdout.write(
+                useFormat ? formatStreamChunk(delta, { color: deps.isTTY }) : delta,
+              );
+            }
           },
         });
         debug.log("cat", "completed", {
@@ -168,6 +180,7 @@ export const registerRunCommands = (
     .option("--autonomous", "Auto-select 'Let agent decide' on agent questions")
     .option("--webui", "Start an inline Web UI server for answering agent questions (off by default)")
     .option("--webui-port <port>", "Port for inline --webui server (defaults to ephemeral port)")
+    .option("-f, --format", "Format output (equivalent to piping through cliai format)")
     .option("--json", "Emit final JSON result")
     .option("--jsonl", "Emit JSONL event stream")
     .action(
@@ -187,6 +200,7 @@ export const registerRunCommands = (
           readonly autonomous?: boolean;
           readonly webui?: boolean;
           readonly webuiPort?: string;
+          readonly format?: boolean;
           readonly json?: boolean;
           readonly jsonl?: boolean;
         },
@@ -420,10 +434,19 @@ export const registerRunCommands = (
 
           const useJson = Boolean(opts.json || globals.json);
           const useJsonl = Boolean(opts.jsonl || globals.jsonl);
+          const useFormat = Boolean(opts.format || globals.format) && !useJson && !useJsonl;
+          const customFormatter = kernel.registry.getFormatter("default");
 
           const onEvent = (event: AgentEvent): void => {
             if (useJsonl) {
               deps.stdout.write(`${JSON.stringify(event)}\n`);
+              return;
+            }
+            if (useFormat) {
+              const formatted = customFormatter
+                ? customFormatter(event)
+                : formatAgentEvent(event, { color: deps.isTTY });
+              deps.stdout.write(formatted);
               return;
             }
             if (!useJson && event.type === "text-delta") {

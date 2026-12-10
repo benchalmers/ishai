@@ -23,6 +23,7 @@ export const createCliProgram = (deps: CliRuntimeDeps): Command => {
     .option("-q, --quiet", "Suppress diagnostic output on stderr")
     .option("-v, --verbose", "Verbose diagnostic output on stderr")
     .option("-d, --debug", "Emit timestamped debug logs on stderr")
+    .option("-f, --format", "Format output on stdout (equivalent to piping through cliai format)")
     .option("--json", "Emit JSON output on stdout")
     .option("--jsonl", "Emit JSONL event stream on stdout");
 
