@@ -43,6 +43,7 @@ import {
   setPendingQuestion,
 } from "@cliai/session";
 import { createBuiltinTools, evaluateToolPolicy } from "@cliai/tools";
+import { createMcpPlugin } from "@cliai/plugin-mcp";
 import { createTerminalQuestionUi, promptToolApproval } from "@cliai/ui";
 import { resolveTextInput } from "../io.js";
 import { CLI_MESSAGES } from "../messages.js";
@@ -259,6 +260,10 @@ export const registerRunCommands = (
         };
 
         kernel.register(builtinPlugin);
+
+        if (Object.keys(config.mcp.servers).length > 0) {
+          kernel.register(createMcpPlugin({ servers: config.mcp.servers }));
+        }
 
         // Load enabled user plugins from hconfig
         const enabledPlugins = Object.values(config.plugins).filter((p) => p.enabled);

@@ -32,17 +32,17 @@
 
 ## Phase 2 — Ecosystem & Browser Plugins
 
-### Milestone 2.1: Standard MCP Plugin (`@cliai/plugin-mcp`)
+### Milestone 2.1: Standard MCP Plugin (`@cliai/plugin-mcp`) (Implemented)
 - Connect to local `stdio` and remote `Streamable HTTP` / `SSE` MCP servers configured in `hconfig`.
 - Expose MCP tools into `cliai agent` with full permission policy support.
 - Standalone commands: `cliai mcp add | remove | list | tools | call`.
 
-### Milestone 2.2: WebMCP Plugin (`@cliai/plugin-webmcp`)
-- Integrate with [WebMCP (`webmcp.dev`)](https://webmcp.dev/) (`document.modelContext` / `navigator.modelContext`) via a local browser/CDP or extension bridge.
+### Milestone 2.2: WebMCP Plugin (`@cliai/plugin-webmcp`) (Implemented)
+- Integrate with [WebMCP (`webmcp.dev`)](https://webmcp.dev/) (`document.modelContext` / `navigator.modelContext`) via a local Chrome DevTools Protocol (CDP) bridge.
 - Discover and invoke structured tools exposed by live authenticated web pages directly from `cliai agent` or `cliai webmcp`.
 
-### Milestone 2.3: Optional Web UI Plugin
-- Pluggable React/Vite Web UI (deployable locally or on `innsmouth` via `portish`) that overrides the default question UI and provides a visual session tree / branch browser.
+### Milestone 2.3: Optional Web UI Plugin (`@cliai/plugin-webui`) (Implemented)
+- Pluggable HTTP Web UI (deployable locally or on `innsmouth` via `portish` using `PORT`) that overrides the default question UI and provides a visual session tree / branch browser (`cliai webui start`).
 
 ## Quality Gates (Every Milestone)
 

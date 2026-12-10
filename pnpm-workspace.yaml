@@ -3,6 +3,7 @@ packages:
 
 allowBuilds:
   "plugish@https://codeload.github.com/benchalmers/plugish/tar.gz/b35eb62233ef00fe0716769824a9e0e59d6055fe": true
+  "@hconfig/core@https://codeload.github.com/benchalmers/hconfig/tar.gz/2048c40d686ec4824d2dbdd2b79934a58a88533c#path:packages/core": false
   plugish: true
   "@hconfig/core": true
   esbuild: true

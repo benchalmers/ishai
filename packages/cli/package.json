@@ -20,6 +20,9 @@
   "dependencies": {
     "@cliai/config": "workspace:*",
     "@cliai/core": "workspace:*",
+    "@cliai/plugin-mcp": "workspace:*",
+    "@cliai/plugin-webmcp": "workspace:*",
+    "@cliai/plugin-webui": "workspace:*",
     "@cliai/prompts": "workspace:*",
     "@cliai/providers": "workspace:*",
     "@cliai/session": "workspace:*",

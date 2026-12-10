@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -363,6 +365,95 @@ describe("@cliai/cli integration", () => {
         cwd: dir,
       });
       expect(JSON.parse(steerJson.stdout).abort).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("manages MCP and WebMCP configuration via CLI subcommands", async () => {
+    const dir = await makeTempDir();
+    const cfg = join(dir, ".hconfig");
+    try {
+      await runCli(["--config", cfg, "mcp", "add", "docs", "--http", "https://mcp.example.com"], {
+        cwd: dir,
+      });
+      await runCli(["--config", cfg, "mcp", "add", "local", "--stdio", "node server.js"], {
+        cwd: dir,
+      });
+
+      const listText = await runCli(["--config", cfg, "mcp", "list"], { cwd: dir });
+      expect(listText.stdout).toContain("docs (http)");
+      expect(listText.stdout).toContain("local (stdio)");
+
+      const listJson = await runCli(["--config", cfg, "mcp", "list", "--json"], { cwd: dir });
+      expect(JSON.parse(listJson.stdout).docs.url).toBe("https://mcp.example.com");
+
+      await runCli(["--config", cfg, "mcp", "remove", "local"], { cwd: dir });
+
+      const webmcpConnect = await runCli(
+        ["--config", cfg, "webmcp", "connect", "--cdp", "http://127.0.0.1:9333", "--no-check"],
+        { cwd: dir },
+      );
+      expect(webmcpConnect.stdout.trim()).toBe("http://127.0.0.1:9333");
+
+      await expect(runCli(["--config", cfg, "mcp", "add", "bad"], { cwd: dir })).rejects.toThrow(
+        /Specify either/,
+      );
+      await expect(runCli(["--config", cfg, "mcp", "tools", "missing"], { cwd: dir })).rejects.toThrow(
+        /not configured/,
+      );
+      await expect(
+        runCli(["--config", cfg, "mcp", "call", "missing", "t"], { cwd: dir }),
+      ).rejects.toThrow(/not configured/);
+
+      // Test live `cliai mcp tools` and `cliai mcp call` against a local HTTP MCP server
+      const mcpSrv = createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (c: Buffer) => chunks.push(c));
+        req.on("end", () => {
+          const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+            id?: number;
+            method: string;
+          };
+          if (body.id === undefined) {
+            res.writeHead(202);
+            res.end();
+            return;
+          }
+          const result =
+            body.method === "initialize"
+              ? { protocolVersion: "2025-03-26", capabilities: {} }
+              : body.method === "tools/list"
+                ? { tools: [{ name: "hello", description: "Say hi" }] }
+                : { content: [{ type: "text", text: "hi-from-cli-mcp" }] };
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
+        });
+      });
+      await new Promise<void>((resolve) => mcpSrv.listen(0, "127.0.0.1", resolve));
+      const { port } = mcpSrv.address() as AddressInfo;
+      try {
+        await runCli(
+          ["--config", cfg, "mcp", "add", "live", "--http", `http://127.0.0.1:${port}/mcp`],
+          { cwd: dir },
+        );
+        await runCli(["--config", cfg, "mcp", "remove", "docs"], { cwd: dir });
+        const toolsOut = await runCli(["--config", cfg, "mcp", "tools", "live"], { cwd: dir });
+        expect(toolsOut.stdout).toContain("live:hello");
+        const allToolsOut = await runCli(["--config", cfg, "mcp", "tools"], { cwd: dir });
+        expect(allToolsOut.stdout).toContain("live:hello");
+        const toolsJson = await runCli(["--config", cfg, "mcp", "tools", "live", "--json"], {
+          cwd: dir,
+        });
+        expect(toolsJson.stdout).toContain("hello");
+        const callOut = await runCli(
+          ["--config", cfg, "mcp", "call", "live", "hello", "--args", "{}"],
+          { cwd: dir },
+        );
+        expect(callOut.stdout.trim()).toBe("hi-from-cli-mcp");
+      } finally {
+        await new Promise<void>((resolve) => mcpSrv.close(() => resolve()));
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

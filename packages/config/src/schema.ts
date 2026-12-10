@@ -68,6 +68,32 @@ export const SkillsConfigSchema = z.object({
   disabled: z.array(z.string()).default([]),
 });
 
+export const McpServerConfigSchema = z.discriminatedUnion("transport", [
+  z.object({
+    transport: z.literal("stdio"),
+    command: z.string().min(1),
+    args: z.array(z.string()).default([]),
+    env: z.record(z.string()).optional(),
+    enabled: z.boolean().default(true),
+  }),
+  z.object({
+    transport: z.literal("http"),
+    url: z.string().url(),
+    headers: z.record(z.string()).optional(),
+    enabled: z.boolean().default(true),
+  }),
+]);
+
+export type McpServerConfig = z.infer<typeof McpServerConfigSchema>;
+
+export const McpConfigSchema = z.object({
+  servers: z.record(McpServerConfigSchema).default({}),
+});
+
+export const WebMcpConfigSchema = z.object({
+  cdpUrl: z.string().url().default("http://127.0.0.1:9222"),
+});
+
 export const CliaiConfigSchema = z.object({
   defaultProvider: z.string().optional(),
   defaultModel: z.string().optional(),
@@ -77,6 +103,8 @@ export const CliaiConfigSchema = z.object({
   prompts: PromptsConfigSchema.default({}),
   ui: UiConfigSchema.default({}),
   skills: SkillsConfigSchema.default({}),
+  mcp: McpConfigSchema.default({}),
+  webmcp: WebMcpConfigSchema.default({}),
 });
 
 export type CliaiConfig = z.infer<typeof CliaiConfigSchema>;

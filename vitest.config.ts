@@ -12,6 +12,9 @@ export default defineConfig({
       "@cliai/tools": resolve("packages/tools/src/index.ts"),
       "@cliai/ui": resolve("packages/ui/src/index.ts"),
       "@cliai/cli": resolve("packages/cli/src/index.ts"),
+      "@cliai/plugin-mcp": resolve("packages/plugin-mcp/src/index.ts"),
+      "@cliai/plugin-webmcp": resolve("packages/plugin-webmcp/src/index.ts"),
+      "@cliai/plugin-webui": resolve("packages/plugin-webui/src/index.ts"),
     },
   },
   test: {

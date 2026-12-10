@@ -29,6 +29,15 @@ importers:
       '@cliai/core':
         specifier: workspace:*
         version: link:../core
+      '@cliai/plugin-mcp':
+        specifier: workspace:*
+        version: link:../plugin-mcp
+      '@cliai/plugin-webmcp':
+        specifier: workspace:*
+        version: link:../plugin-webmcp
+      '@cliai/plugin-webui':
+        specifier: workspace:*
+        version: link:../plugin-webui
       '@cliai/prompts':
         specifier: workspace:*
         version: link:../prompts
@@ -74,6 +83,42 @@ importers:
       plugish:
         specifier: github:benchalmers/plugish
         version: https://codeload.github.com/benchalmers/plugish/tar.gz/b35eb62233ef00fe0716769824a9e0e59d6055fe
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+
+  packages/plugin-mcp:
+    dependencies:
+      '@cliai/config':
+        specifier: workspace:*
+        version: link:../config
+      '@cliai/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+
+  packages/plugin-webmcp:
+    dependencies:
+      '@cliai/config':
+        specifier: workspace:*
+        version: link:../config
+      '@cliai/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+
+  packages/plugin-webui:
+    dependencies:
+      '@cliai/core':
+        specifier: workspace:*
+        version: link:../core
+      '@cliai/session':
+        specifier: workspace:*
+        version: link:../session
       zod:
         specifier: ^3.24.2
         version: 3.25.76
