@@ -399,6 +399,58 @@ describe("@cliai/cli integration", () => {
       expect(fmtAgent.stdout).toContain("[result] read");
       expect(fmtAgent.stdout).toContain("formatted-agent-reply");
 
+      // Code Mode: standalone commands + agent system prompt injection + --no-codemode
+      const cmPrompt = await runCli(["--config", cfg, "codemode", "prompt"], { cwd: dir });
+      expect(cmPrompt.stdout).toContain("Code Mode");
+      expect(cmPrompt.stdout).toContain("tools.read");
+
+      const cmExec = await runCli(
+        ["--config", cfg, "codemode", "exec", "return await tools.read({ path: 'prompt.txt' });"],
+        { cwd: dir },
+      );
+      expect(JSON.parse(cmExec.stdout).value).toBe("From file");
+
+      let sawCodemodePrompt = false;
+      let cmStep = 0;
+      const cmAgent = await runCli(["--config", cfg, "agent", "Use codemode"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ systemPrompt, onTextDelta }) => {
+            sawCodemodePrompt = systemPrompt.includes("Code Mode");
+            cmStep += 1;
+            if (cmStep === 1) {
+              return {
+                text: "",
+                toolCalls: [
+                  {
+                    id: "cm-1",
+                    name: "codemode",
+                    args: { code: "return (await tools.read({ path: 'prompt.txt' })).toUpperCase();" },
+                  },
+                ],
+              };
+            }
+            onTextDelta("cm-agent-ok");
+            return { text: "cm-agent-ok", toolCalls: [] };
+          },
+        },
+      });
+      expect(sawCodemodePrompt).toBe(true);
+      expect(cmAgent.stdout).toBe("cm-agent-ok");
+
+      let sawPromptWhenDisabled = true;
+      await runCli(["--config", cfg, "agent", "--no-codemode", "No codemode"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ systemPrompt, onTextDelta }) => {
+            sawPromptWhenDisabled = systemPrompt.includes("Code Mode");
+            onTextDelta("ok");
+            return { text: "ok", toolCalls: [] };
+          },
+        },
+      });
+      expect(sawPromptWhenDisabled).toBe(false);
+
       // Test pause-mode pending question + `cliai answer --decide`
       await runCli(
         ["--config", cfg, "config", "set", "ui.nonInteractiveQuestionMode", "pause"],

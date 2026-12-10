@@ -43,6 +43,7 @@ import {
   setPendingQuestion,
 } from "@cliai/session";
 import { createBuiltinTools, evaluateToolPolicy } from "@cliai/tools";
+import { createCodemodePlugin } from "@cliai/codemode";
 import { createMcpPlugin } from "@cliai/plugin-mcp";
 import { startWebUiServer, type WebUiServer } from "@cliai/plugin-webui";
 import {
@@ -181,6 +182,8 @@ export const registerRunCommands = (
     .option("--autonomous", "Auto-select 'Let agent decide' on agent questions")
     .option("--webui", "Start an inline Web UI server for answering agent questions (off by default)")
     .option("--webui-port <port>", "Port for inline --webui server (defaults to ephemeral port)")
+    .option("--codemode", "Enable Code Mode tool and system prompt instructions")
+    .option("--no-codemode", "Disable Code Mode tool and system prompt instructions")
     .option("-f, --format", "Format output (equivalent to piping through cliai format)")
     .option("--json", "Emit final JSON result")
     .option("--jsonl", "Emit JSONL event stream")
@@ -202,6 +205,7 @@ export const registerRunCommands = (
           readonly autonomous?: boolean;
           readonly webui?: boolean;
           readonly webuiPort?: string;
+          readonly codemode?: boolean;
           readonly format?: boolean;
           readonly json?: boolean;
           readonly jsonl?: boolean;
@@ -318,6 +322,42 @@ export const registerRunCommands = (
         };
 
         kernel.register(builtinPlugin);
+
+        const evaluateToolDecision = async (
+          tool: { readonly name: string; readonly category: "read" | "write" | "exec" | "orchestrate" | "interactive" },
+          args: Readonly<Record<string, unknown>>,
+        ): Promise<"allow" | "deny"> => {
+          // Codemode itself delegates policy checks to each inner tool call
+          if (tool.name === "codemode") return "allow";
+          const action = evaluateToolPolicy(
+            tool.name,
+            tool.category,
+            config.tools,
+            {
+              auto: opts.auto,
+              readonly: opts.readonly,
+              yolo: Boolean(opts.yolo || globals.yolo),
+            },
+            { cwd: deps.cwd, args },
+          );
+          if (action === "allow" || action === "deny") return action;
+          if (!deps.isTTY) return "deny";
+          return promptToolApproval(tool.name, args, {
+            input: deps.stdin,
+            output: deps.stderr,
+          });
+        };
+
+        const codemodeEnabled =
+          opts.codemode !== undefined ? opts.codemode : config.codemode.enabled;
+        if (codemodeEnabled) {
+          kernel.register(
+            createCodemodePlugin({
+              timeoutMs: config.codemode.timeoutMs,
+              evaluatePolicy: evaluateToolDecision,
+            }),
+          );
+        }
 
         if (Object.keys(config.mcp.servers).length > 0) {
           kernel.register(createMcpPlugin({ servers: config.mcp.servers }));
@@ -476,25 +516,7 @@ export const registerRunCommands = (
             cwd: deps.cwd,
             configDir: area.currentDir,
             llm,
-            evaluatePolicy: async (tool, args) => {
-              const action = evaluateToolPolicy(
-                tool.name,
-                tool.category,
-                config.tools,
-                {
-                  auto: opts.auto,
-                  readonly: opts.readonly,
-                  yolo: Boolean(opts.yolo || globals.yolo),
-                },
-                { cwd: deps.cwd, args },
-              );
-              if (action === "allow" || action === "deny") return action;
-              if (!deps.isTTY) return "deny";
-              return promptToolApproval(tool.name, args, {
-                input: deps.stdin,
-                output: deps.stderr,
-              });
-            },
+            evaluatePolicy: evaluateToolDecision,
             consumeSteering: () => consumeSteering(store, sessionMeta.sessionId),
             checkAbort: async () => {
               const aborted = await hasAbortSignal(store, sessionMeta.sessionId);

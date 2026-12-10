@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { registerCodemodeCommands } from "./commands/codemode-cmd.js";
 import { registerConfigCommands } from "./commands/config-cmd.js";
 import { registerMcpCommands } from "./commands/mcp-cmd.js";
 import { registerPluginCommands } from "./commands/plugin-cmd.js";
@@ -37,6 +38,7 @@ export const createCliProgram = (deps: CliRuntimeDeps): Command => {
   registerSessionCommands(program, deps, getGlobals);
   registerMcpCommands(program, deps, getGlobals);
   registerWebMcpAndUiCommands(program, deps, getGlobals);
+  registerCodemodeCommands(program, deps, getGlobals);
   registerRunCommands(program, deps, getGlobals);
 
   return program;

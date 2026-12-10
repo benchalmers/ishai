@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@cliai/core": resolve("packages/core/src/index.ts"),
+      "@cliai/codemode": resolve("packages/codemode/src/index.ts"),
       "@cliai/config": resolve("packages/config/src/index.ts"),
       "@cliai/session": resolve("packages/session/src/index.ts"),
       "@cliai/providers": resolve("packages/providers/src/index.ts"),

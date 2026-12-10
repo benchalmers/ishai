@@ -65,6 +65,8 @@ export const DEFAULT_SYSTEM_TEMPLATE = [
   "",
   "{{skills}}",
   "",
+  "{{codemode}}",
+  "",
   "{{env}}",
 ].join("\n");
 
@@ -107,6 +109,11 @@ export const WebMcpConfigSchema = z.object({
   cdpUrl: z.string().url().default("http://127.0.0.1:9222"),
 });
 
+export const CodemodeConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  timeoutMs: z.number().int().positive().default(30_000),
+});
+
 export const CliaiConfigSchema = z.object({
   defaultProvider: z.string().optional(),
   defaultModel: z.string().optional(),
@@ -118,6 +125,7 @@ export const CliaiConfigSchema = z.object({
   skills: SkillsConfigSchema.default({}),
   mcp: McpConfigSchema.default({}),
   webmcp: WebMcpConfigSchema.default({}),
+  codemode: CodemodeConfigSchema.default({}),
 });
 
 export type CliaiConfig = z.infer<typeof CliaiConfigSchema>;

@@ -18,6 +18,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@cliai/codemode": "workspace:*",
     "@cliai/config": "workspace:*",
     "@cliai/core": "workspace:*",
     "@cliai/plugin-mcp": "workspace:*",
