@@ -61,6 +61,7 @@ cliai agent [options] [<input-or-filename>]
 | `--webui` | Opt-in: start an inline Web UI server for answering agent questions in the browser (off by default). |
 | `--webui-port <port>` | Port for the inline `--webui` server (defaults to an ephemeral port). |
 | `--codemode` / `--no-codemode` | Enable or disable Code Mode (`codemode` tool + `{{codemode}}` system prompt instructions; enabled by default). |
+| `--subagents` / `--no-subagents` | Enable or disable subagent delegation tools (`subagent_*`) and `{{subagents}}` system prompt instructions (enabled by default). |
 
 - Accepts input from a string argument, a file path, or `stdin`.
 - Logs all turns, tool calls, and outputs to the session's JSONL log inside the `hconfig` state area.
@@ -172,4 +173,13 @@ cliai webui start [--host <host>] [--port <port>]
 # Code Mode prompt inspection & standalone execution
 cliai codemode prompt
 cliai codemode exec [code-or-file] [--auto] [--yolo] [--readonly]
+
+# Subagents (background sessions + optional git worktrees)
+cliai subagent spawn <prompt> [--role <role>] [--worktree] [--auto] [--yolo]
+cliai subagent list [--json]
+cliai subagent status <id>
+cliai subagent wait <id> [--timeout <ms>]
+cliai subagent steer <id> <message> [--abort]
+cliai subagent cleanup <id>
+cliai subagent prompt
 ```

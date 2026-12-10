@@ -451,6 +451,40 @@ describe("@cliai/cli integration", () => {
       });
       expect(sawPromptWhenDisabled).toBe(false);
 
+      // Subagents: standalone commands + agent system prompt injection + --no-subagents
+      const saPrompt = await runCli(["--config", cfg, "subagent", "prompt"], { cwd: dir });
+      expect(saPrompt.stdout).toContain("subagent_spawn");
+      expect(saPrompt.stdout).toContain("worktree");
+
+      const saList = await runCli(["--config", cfg, "subagent", "list", "--json"], { cwd: dir });
+      expect(JSON.parse(saList.stdout)).toEqual([]);
+
+      let sawSubagentsPrompt = false;
+      await runCli(["--config", cfg, "agent", "Check subagents prompt"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ systemPrompt, onTextDelta }) => {
+            sawSubagentsPrompt = systemPrompt.includes("subagent_spawn");
+            onTextDelta("ok");
+            return { text: "ok", toolCalls: [] };
+          },
+        },
+      });
+      expect(sawSubagentsPrompt).toBe(true);
+
+      let sawSubagentsWhenDisabled = true;
+      await runCli(["--config", cfg, "agent", "--no-subagents", "No subagents"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ systemPrompt, onTextDelta }) => {
+            sawSubagentsWhenDisabled = systemPrompt.includes("subagent_spawn");
+            onTextDelta("ok");
+            return { text: "ok", toolCalls: [] };
+          },
+        },
+      });
+      expect(sawSubagentsWhenDisabled).toBe(false);
+
       // Test pause-mode pending question + `cliai answer --decide`
       await runCli(
         ["--config", cfg, "config", "set", "ui.nonInteractiveQuestionMode", "pause"],

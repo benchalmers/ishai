@@ -67,6 +67,8 @@ export const DEFAULT_SYSTEM_TEMPLATE = [
   "",
   "{{codemode}}",
   "",
+  "{{subagents}}",
+  "",
   "{{env}}",
 ].join("\n");
 
@@ -114,6 +116,10 @@ export const CodemodeConfigSchema = z.object({
   timeoutMs: z.number().int().positive().default(30_000),
 });
 
+export const SubagentsConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+});
+
 export const CliaiConfigSchema = z.object({
   defaultProvider: z.string().optional(),
   defaultModel: z.string().optional(),
@@ -126,6 +132,7 @@ export const CliaiConfigSchema = z.object({
   mcp: McpConfigSchema.default({}),
   webmcp: WebMcpConfigSchema.default({}),
   codemode: CodemodeConfigSchema.default({}),
+  subagents: SubagentsConfigSchema.default({}),
 });
 
 export type CliaiConfig = z.infer<typeof CliaiConfigSchema>;

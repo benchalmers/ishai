@@ -50,6 +50,9 @@ importers:
       '@cliai/session':
         specifier: workspace:*
         version: link:../session
+      '@cliai/subagents':
+        specifier: workspace:*
+        version: link:../subagents
       '@cliai/tools':
         specifier: workspace:*
         version: link:../tools
@@ -188,6 +191,18 @@ importers:
       effect:
         specifier: ^3.15.0
         version: 3.22.6
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+
+  packages/subagents:
+    dependencies:
+      '@cliai/core':
+        specifier: workspace:*
+        version: link:../core
+      '@cliai/session':
+        specifier: workspace:*
+        version: link:../session
       zod:
         specifier: ^3.24.2
         version: 3.25.76

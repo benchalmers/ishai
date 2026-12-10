@@ -7,6 +7,7 @@ import { registerPromptAndSkillCommands } from "./commands/prompt-cmd.js";
 import { registerProviderCommands } from "./commands/provider-cmd.js";
 import { registerRunCommands } from "./commands/run-cmd.js";
 import { registerSessionCommands } from "./commands/session-cmd.js";
+import { registerSubagentCommands } from "./commands/subagent-cmd.js";
 import { registerWebMcpAndUiCommands } from "./commands/webmcp-cmd.js";
 import { CLI_MESSAGES } from "./messages.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "./types.js";
@@ -39,6 +40,7 @@ export const createCliProgram = (deps: CliRuntimeDeps): Command => {
   registerMcpCommands(program, deps, getGlobals);
   registerWebMcpAndUiCommands(program, deps, getGlobals);
   registerCodemodeCommands(program, deps, getGlobals);
+  registerSubagentCommands(program, deps, getGlobals);
   registerRunCommands(program, deps, getGlobals);
 
   return program;

@@ -10,6 +10,7 @@ export default defineConfig({
       "@cliai/session": resolve("packages/session/src/index.ts"),
       "@cliai/providers": resolve("packages/providers/src/index.ts"),
       "@cliai/prompts": resolve("packages/prompts/src/index.ts"),
+      "@cliai/subagents": resolve("packages/subagents/src/index.ts"),
       "@cliai/tools": resolve("packages/tools/src/index.ts"),
       "@cliai/ui": resolve("packages/ui/src/index.ts"),
       "@cliai/cli": resolve("packages/cli/src/index.ts"),

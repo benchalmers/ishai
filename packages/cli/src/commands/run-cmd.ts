@@ -45,6 +45,7 @@ import {
 import { createBuiltinTools, evaluateToolPolicy } from "@cliai/tools";
 import { createCodemodePlugin } from "@cliai/codemode";
 import { createMcpPlugin } from "@cliai/plugin-mcp";
+import { createSubagentManager, createSubagentsPlugin } from "@cliai/subagents";
 import { startWebUiServer, type WebUiServer } from "@cliai/plugin-webui";
 import {
   createTerminalQuestionUi,
@@ -184,6 +185,8 @@ export const registerRunCommands = (
     .option("--webui-port <port>", "Port for inline --webui server (defaults to ephemeral port)")
     .option("--codemode", "Enable Code Mode tool and system prompt instructions")
     .option("--no-codemode", "Disable Code Mode tool and system prompt instructions")
+    .option("--subagents", "Enable subagent delegation tools and system prompt instructions")
+    .option("--no-subagents", "Disable subagent delegation tools and system prompt instructions")
     .option("-f, --format", "Format output (equivalent to piping through cliai format)")
     .option("--json", "Emit final JSON result")
     .option("--jsonl", "Emit JSONL event stream")
@@ -206,6 +209,7 @@ export const registerRunCommands = (
           readonly webui?: boolean;
           readonly webuiPort?: string;
           readonly codemode?: boolean;
+          readonly subagents?: boolean;
           readonly format?: boolean;
           readonly json?: boolean;
           readonly jsonl?: boolean;
@@ -327,8 +331,8 @@ export const registerRunCommands = (
           tool: { readonly name: string; readonly category: "read" | "write" | "exec" | "orchestrate" | "interactive" },
           args: Readonly<Record<string, unknown>>,
         ): Promise<"allow" | "deny"> => {
-          // Codemode itself delegates policy checks to each inner tool call
-          if (tool.name === "codemode") return "allow";
+          // Codemode and subagent tools enforce policy on their own inner/child tool calls
+          if (tool.name === "codemode" || tool.name.startsWith("subagent_")) return "allow";
           const action = evaluateToolPolicy(
             tool.name,
             tool.category,
@@ -357,6 +361,22 @@ export const registerRunCommands = (
               evaluatePolicy: evaluateToolDecision,
             }),
           );
+        }
+
+        const subagentsEnabled =
+          opts.subagents !== undefined ? opts.subagents : config.subagents.enabled;
+        if (subagentsEnabled) {
+          const subagentManager = createSubagentManager({
+            stateDir: area.stateDir,
+            configDir: area.currentDir,
+            inheritedAgentArgs: [
+              "--provider",
+              selection.providerName,
+              "--model",
+              selection.modelId,
+            ],
+          });
+          kernel.register(createSubagentsPlugin(subagentManager));
         }
 
         if (Object.keys(config.mcp.servers).length > 0) {

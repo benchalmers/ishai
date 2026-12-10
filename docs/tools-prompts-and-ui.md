@@ -15,6 +15,7 @@ All built-in tools are registered through the `plugish` tool hook so plugins can
 | `cliai` | Orchestration | Invoke `cliai` subcommands or spawn isolated/branched sub-agent runs (`cliai agent --new` / `--from`) inheriting `--config` and lineage metadata. |
 | `ask_question` | Interactive | Present a structured multiple-choice question to the user (with a built-in *"Let agent decide"* option). |
 | `codemode` | Orchestration | Execute an async JavaScript snippet in an `acorn`-validated `node:vm` sandbox with async `tools.*` bindings for all active tools (each call still enforced by workspace sandbox & policy). |
+| `subagent_*` | Orchestration | Delegate parallel background `cliai agent --new` subagents (`subagent_spawn`, `subagent_status`, `subagent_wait`, `subagent_steer`, `subagent_cleanup`) with optional isolated git worktrees (`worktree: true`). |
 
 ### Tool Permission Policy & Workspace Sandbox
 
@@ -41,6 +42,7 @@ Permissions are configured in `hconfig` and evaluated before every tool call:
 | `{{agents_md}}` | Hierarchically discovered `AGENTS.md` files (from `~/.agents/AGENTS.md` down through parent directories to `cwd`). |
 | `{{skills}}` | Output of the active skills generator (identical to `cliai skills generate`). |
 | `{{codemode}}` | Code Mode system prompt instructions and `tools.*` API reference (identical to `cliai codemode prompt`). |
+| `{{subagents}}` | Subagent delegation instructions (`subagent_spawn`, `subagent_wait`, git worktrees; identical to `cliai subagent prompt`). |
 | `{{env}}` | Runtime environment metadata (OS, shell, working directory, date). |
 | `{{custom.*}}` | User-defined or plugin-provided template variables from `hconfig` / `plugish`. |
 

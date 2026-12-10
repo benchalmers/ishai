@@ -27,6 +27,7 @@
     "@cliai/prompts": "workspace:*",
     "@cliai/providers": "workspace:*",
     "@cliai/session": "workspace:*",
+    "@cliai/subagents": "workspace:*",
     "@cliai/tools": "workspace:*",
     "@cliai/ui": "workspace:*",
     "commander": "^13.1.0",
