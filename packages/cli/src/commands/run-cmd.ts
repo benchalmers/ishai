@@ -46,7 +46,8 @@ import {
 } from "@ishai/session";
 import { createBuiltinTools, evaluateToolPolicy } from "@ishai/tools";
 import { createCodemodePlugin } from "@ishai/codemode";
-import { createMcpPlugin, resolveMcpHeaders } from "@ishai/plugin-mcp";
+import { createMcpPlugin } from "@ishai/plugin-mcp";
+import { prepareMcpConnection } from "../mcp-auth.js";
 import { createSubagentManager, createSubagentsPlugin } from "@ishai/subagents";
 import { startWebUiServer, type WebUiServer } from "@ishai/plugin-webui";
 import {
@@ -413,15 +414,29 @@ export const registerRunCommands = (
         }
 
         if (Object.keys(config.mcp.servers).length > 0) {
-          const resolvedServers = Object.fromEntries(
-            Object.entries(config.mcp.servers).map(([name, cfg]) => [
-              name,
-              cfg.transport === "http"
-                ? { ...cfg, headers: resolveMcpHeaders(cfg.headers, { env: deps.env, secrets }) }
-                : cfg,
-            ]),
+          const preparedEntries = await Promise.all(
+            Object.entries(config.mcp.servers).map(async ([name, cfg]) => {
+              const prep = await prepareMcpConnection({
+                area,
+                serverName: name,
+                cfg,
+                env: deps.env,
+              });
+              return [name, prep] as const;
+            }),
           );
-          kernel.register(createMcpPlugin({ servers: resolvedServers }));
+          const resolvedServers = Object.fromEntries(
+            preparedEntries.map(([name, prep]) => [name, prep.resolvedCfg]),
+          );
+          const refreshers = new Map(
+            preparedEntries.map(([name, prep]) => [name, prep.onUnauthorized]),
+          );
+          kernel.register(
+            createMcpPlugin({
+              servers: resolvedServers,
+              getOnUnauthorized: (name) => refreshers.get(name),
+            }),
+          );
         }
 
         let inlineWebUi: WebUiServer | null = null;

@@ -19,6 +19,14 @@ export interface OAuthTokenResult {
   readonly tokenType: string;
   readonly refreshToken?: string;
   readonly expiresIn?: number;
+  readonly tokenEndpoint: string;
+  readonly clientId: string;
+}
+
+export interface RefreshOAuthTokenParams {
+  readonly tokenEndpoint: string;
+  readonly refreshToken: string;
+  readonly clientId: string;
 }
 
 export interface OAuthLoginOptions {
@@ -255,9 +263,53 @@ export const runOAuthLoginFlow = async (
       tokenType: tokenJson.token_type ?? "Bearer",
       refreshToken: tokenJson.refresh_token,
       expiresIn: tokenJson.expires_in,
+      tokenEndpoint: metadata.tokenEndpoint,
+      clientId,
     };
   } finally {
     if (timer) clearTimeout(timer);
     await new Promise<void>((resolve) => callbackServer.close(() => resolve()));
   }
+};
+
+export const refreshOAuthToken = async (
+  params: RefreshOAuthTokenParams,
+): Promise<OAuthTokenResult> => {
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: params.refreshToken,
+    client_id: params.clientId,
+  });
+
+  const tokenRes = await fetch(params.tokenEndpoint, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+  });
+
+  if (!tokenRes.ok) {
+    throw new Error(
+      `OAuth token refresh failed (HTTP ${tokenRes.status}): ${await tokenRes.text()}`,
+    );
+  }
+
+  const tokenJson = (await tokenRes.json()) as {
+    readonly access_token?: string;
+    readonly token_type?: string;
+    readonly refresh_token?: string;
+    readonly expires_in?: number;
+  };
+
+  if (!tokenJson.access_token) {
+    throw new Error("OAuth refresh response did not include access_token");
+  }
+
+  return {
+    accessToken: tokenJson.access_token,
+    tokenType: tokenJson.token_type ?? "Bearer",
+    refreshToken: tokenJson.refresh_token,
+    expiresIn: tokenJson.expires_in,
+    tokenEndpoint: params.tokenEndpoint,
+    clientId: params.clientId,
+  };
 };

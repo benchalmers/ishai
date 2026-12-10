@@ -5,8 +5,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { createConfigArea, loadSecrets, saveSecret } from "@ishai/config";
 import { createCliProgram, type CliRuntimeDeps } from "./index.js";
 import { parseScalarValue } from "./io.js";
+import { prepareMcpConnection, saveMcpOAuthMeta } from "./mcp-auth.js";
 
 const makeTempDir = async (): Promise<string> =>
   mkdtemp(join(tmpdir(), "ishai-cli-test-"));
@@ -734,6 +736,76 @@ describe("@ishai/cli integration", () => {
         await expect(
           runCli(["--config", cfg, "mcp", "logout", "missing"], { cwd: dir }),
         ).rejects.toThrow(/not configured/);
+
+        // Test prepareMcpConnection proactive + reactive 401 OAuth token refresh
+        const oauthSrv = createServer((req, res) => {
+          if (req.url === "/token" && req.method === "POST") {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(
+              JSON.stringify({
+                access_token: "auto-refreshed-tok",
+                token_type: "Bearer",
+                refresh_token: "auto-refreshed-rt",
+                expires_in: 3600,
+              }),
+            );
+            return;
+          }
+          res.writeHead(404);
+          res.end();
+        });
+        await new Promise<void>((resolve) => oauthSrv.listen(0, "127.0.0.1", resolve));
+        const oauthPort = (oauthSrv.address() as AddressInfo).port;
+        try {
+          const area = await createConfigArea({ configDir: cfg });
+          await saveSecret(area, "mcp:live:token", "stale-tok");
+          await saveSecret(area, "mcp:live:refresh_token", "rt-1");
+          await saveMcpOAuthMeta(area, "live", {
+            tokenEndpoint: `http://127.0.0.1:${oauthPort}/token`,
+            clientId: "cid",
+            expiresAt: Date.now() - 1000, // already expired -> triggers proactive refresh
+          });
+
+          const prep = await prepareMcpConnection({
+            area,
+            serverName: "live",
+            cfg: {
+              transport: "http",
+              url: `http://127.0.0.1:${oauthPort}/mcp`,
+              headers: { Authorization: "Bearer secret:mcp:live:token" },
+              enabled: true,
+            },
+            env: {},
+          });
+          expect(prep.resolvedCfg.transport).toBe("http");
+          if (prep.resolvedCfg.transport === "http") {
+            expect(prep.resolvedCfg.headers?.Authorization).toBe("Bearer auto-refreshed-tok");
+          }
+          // Also verify reactive onUnauthorized callback
+          const reactiveHeaders = await prep.onUnauthorized?.();
+          expect(reactiveHeaders?.Authorization).toBe("Bearer auto-refreshed-tok");
+          const saved = await loadSecrets(area);
+          expect(saved["mcp:live:refresh_token"]).toBe("auto-refreshed-rt");
+
+          // stdio passthrough & missing refresh token branch
+          const stdioPrep = await prepareMcpConnection({
+            area,
+            serverName: "std",
+            cfg: { transport: "stdio", command: "node", args: [], enabled: true },
+            env: {},
+          });
+          expect(stdioPrep.onUnauthorized).toBeUndefined();
+
+          const noRefreshPrep = await prepareMcpConnection({
+            area,
+            serverName: "norefresh",
+            cfg: { transport: "http", url: `http://127.0.0.1:${oauthPort}/mcp`, enabled: true },
+            env: {},
+          });
+          expect(await noRefreshPrep.onUnauthorized?.()).toBeNull();
+        } finally {
+          await new Promise<void>((resolve) => oauthSrv.close(() => resolve()));
+        }
       } finally {
         await new Promise<void>((resolve) => mcpSrv.close(() => resolve()));
       }

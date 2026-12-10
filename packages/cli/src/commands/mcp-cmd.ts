@@ -2,19 +2,21 @@ import type { Command } from "commander";
 import { spawn } from "node:child_process";
 import {
   createConfigArea,
-  deleteSecret,
   loadConfig,
-  loadSecrets,
   saveConfig,
   saveSecret,
   type McpServerConfig,
 } from "@ishai/config";
 import {
   connectMcpServer,
-  resolveMcpHeaders,
   runOAuthLoginFlow,
 } from "@ishai/plugin-mcp";
 import { readStreamToString } from "../io.js";
+import {
+  clearMcpOAuthSecrets,
+  prepareMcpConnection,
+  saveMcpOAuthMeta,
+} from "../mcp-auth.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 
 const openBrowserUrl = (url: string): void => {
@@ -128,7 +130,6 @@ export const registerMcpCommands = (
     .action(async (serverName: string | undefined, opts: { readonly json?: boolean }) => {
       const area = await openArea();
       const config = await loadConfig(area);
-      const secrets = await loadSecrets(area);
       const entries = serverName
         ? [[serverName, config.mcp.servers[serverName]] as const]
         : Object.entries(config.mcp.servers);
@@ -136,11 +137,13 @@ export const registerMcpCommands = (
       const results = await Promise.all(
         entries.map(async ([name, cfg]) => {
           if (!cfg) throw new Error(`MCP server "${name}" is not configured.`);
-          const resolvedCfg: McpServerConfig =
-            cfg.transport === "http"
-              ? { ...cfg, headers: resolveMcpHeaders(cfg.headers, { env: deps.env, secrets }) }
-              : cfg;
-          const client = await connectMcpServer(name, resolvedCfg);
+          const { resolvedCfg, onUnauthorized } = await prepareMcpConnection({
+            area,
+            serverName: name,
+            cfg,
+            env: deps.env,
+          });
+          const client = await connectMcpServer(name, resolvedCfg, { onUnauthorized });
           try {
             const tools = await client.listTools();
             return { server: name, tools };
@@ -167,17 +170,18 @@ export const registerMcpCommands = (
     .action(async (serverName: string, toolName: string, opts: { readonly args: string }) => {
       const area = await openArea();
       const config = await loadConfig(area);
-      const secrets = await loadSecrets(area);
       const cfg = config.mcp.servers[serverName];
       if (!cfg) throw new Error(`MCP server "${serverName}" is not configured.`);
 
-      const resolvedCfg: McpServerConfig =
-        cfg.transport === "http"
-          ? { ...cfg, headers: resolveMcpHeaders(cfg.headers, { env: deps.env, secrets }) }
-          : cfg;
+      const { resolvedCfg, onUnauthorized } = await prepareMcpConnection({
+        area,
+        serverName,
+        cfg,
+        env: deps.env,
+      });
 
       const parsedArgs = JSON.parse(opts.args) as Record<string, unknown>;
-      const client = await connectMcpServer(serverName, resolvedCfg);
+      const client = await connectMcpServer(serverName, resolvedCfg, { onUnauthorized });
       try {
         const output = await client.callTool(toolName, parsedArgs);
         deps.stdout.write(`${output}\n`);
@@ -243,6 +247,13 @@ export const registerMcpCommands = (
           if (oauthResult.refreshToken) {
             await saveSecret(area, `mcp:${name}:refresh_token`, oauthResult.refreshToken);
           }
+          await saveMcpOAuthMeta(area, name, {
+            tokenEndpoint: oauthResult.tokenEndpoint,
+            clientId: oauthResult.clientId,
+            expiresAt: oauthResult.expiresIn
+              ? Date.now() + oauthResult.expiresIn * 1000
+              : undefined,
+          });
         }
 
         await saveSecret(area, secretKey, accessToken);
@@ -284,8 +295,7 @@ export const registerMcpCommands = (
       const cfg = config.mcp.servers[name];
       if (!cfg) throw new Error(`MCP server "${name}" is not configured.`);
 
-      await deleteSecret(area, `mcp:${name}:token`);
-      await deleteSecret(area, `mcp:${name}:refresh_token`);
+      await clearMcpOAuthSecrets(area, name);
 
       if (cfg.transport === "http" && cfg.headers) {
         const nextHeaders = Object.fromEntries(

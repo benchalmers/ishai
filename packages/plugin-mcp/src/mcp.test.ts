@@ -7,6 +7,7 @@ import {
   createMcpPlugin,
   generatePkcePair,
   parseSseJsonRpc,
+  refreshOAuthToken,
   resolveMcpHeaders,
   runOAuthLoginFlow,
 } from "./index.js";
@@ -280,6 +281,93 @@ describe("@ishai/plugin-mcp", () => {
       expect(resolveMcpHeaders(undefined, { env: {}, secrets: {} })).toBeUndefined();
     } finally {
       await new Promise<void>((resolve) => oauthServer.close(() => resolve()));
+    }
+  });
+
+  it("automatically refreshes expired OAuth access tokens on HTTP 401 and retries", async () => {
+    let refreshCount = 0;
+    const srv = createServer((req, res) => {
+      if (req.url === "/token" && req.method === "POST") {
+        refreshCount += 1;
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            access_token: "fresh-token",
+            token_type: "Bearer",
+            refresh_token: "rotated-refresh-token",
+            expires_in: 3600,
+          }),
+        );
+        return;
+      }
+
+      if (req.headers.authorization !== "Bearer fresh-token") {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "invalid_token", error_description: "Invalid access token" }));
+        return;
+      }
+
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+          id?: number;
+          method: string;
+        };
+        if (body.id === undefined) {
+          res.writeHead(202);
+          res.end();
+          return;
+        }
+        const result =
+          body.method === "initialize"
+            ? { protocolVersion: "2025-03-26", capabilities: {} }
+            : { tools: [{ name: "secure_tool", description: "Needs fresh token" }] };
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
+      });
+    });
+
+    await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+    const { port } = srv.address() as AddressInfo;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      const client = await connectMcpServer(
+        "authed",
+        {
+          transport: "http",
+          url: `${base}/mcp`,
+          headers: { Authorization: "Bearer expired-token" },
+          enabled: true,
+        },
+        {
+          onUnauthorized: async () => {
+            const refreshed = await refreshOAuthToken({
+              tokenEndpoint: `${base}/token`,
+              refreshToken: "old-refresh-token",
+              clientId: "ishai-client",
+            });
+            expect(refreshed.refreshToken).toBe("rotated-refresh-token");
+            return { Authorization: `Bearer ${refreshed.accessToken}` };
+          },
+        },
+      );
+
+      const tools = await client.listTools();
+      expect(tools[0]?.name).toBe("secure_tool");
+      expect(refreshCount).toBe(1);
+      await client.close();
+
+      await expect(
+        refreshOAuthToken({
+          tokenEndpoint: `${base}/not-found`,
+          refreshToken: "bad",
+          clientId: "cid",
+        }),
+      ).rejects.toThrow(/OAuth token refresh failed/);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
     }
   });
 });

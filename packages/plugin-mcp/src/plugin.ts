@@ -5,9 +5,14 @@ import { createHttpMcpClient } from "./http-client.js";
 import { createStdioMcpClient } from "./stdio-client.js";
 import type { McpClient } from "./types.js";
 
+export interface ConnectMcpOptions {
+  readonly onUnauthorized?: () => Promise<Readonly<Record<string, string>> | null>;
+}
+
 export const connectMcpServer = async (
   serverName: string,
   config: McpServerConfig,
+  options: ConnectMcpOptions = {},
 ): Promise<McpClient> => {
   if (config.transport === "stdio") {
     return createStdioMcpClient({
@@ -21,11 +26,16 @@ export const connectMcpServer = async (
     serverName,
     url: config.url,
     headers: config.headers,
+    onUnauthorized: options.onUnauthorized,
   });
 };
 
 export const createMcpPlugin = (options: {
   readonly servers: Readonly<Record<string, McpServerConfig>>;
+  readonly getOnUnauthorized?: (
+    serverName: string,
+    config: McpServerConfig,
+  ) => (() => Promise<Readonly<Record<string, string>> | null>) | undefined;
 }): IshaiPlugin => ({
   id: "@ishai/plugin-mcp",
   version: "0.1.0",
@@ -39,7 +49,9 @@ export const createMcpPlugin = (options: {
     await enabledEntries.reduce(
       (chain, [serverName, cfg]) =>
         chain.then(async () => {
-          const client = await connectMcpServer(serverName, cfg);
+          const client = await connectMcpServer(serverName, cfg, {
+            onUnauthorized: options.getOnUnauthorized?.(serverName, cfg),
+          });
           clients.push(client);
           const tools = await client.listTools();
           tools.forEach((tool) => {

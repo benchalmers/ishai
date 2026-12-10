@@ -5,6 +5,7 @@ export interface HttpMcpOptions {
   readonly serverName: string;
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly onUnauthorized?: () => Promise<Readonly<Record<string, string>> | null>;
 }
 
 export const parseSseJsonRpc = (body: string): JsonRpcResponse => {
@@ -27,11 +28,13 @@ export const createHttpMcpClient = async (
 ): Promise<McpClient> => {
   let nextId = 1;
   let sessionId: string | null = null;
+  let activeHeaders: Readonly<Record<string, string>> | undefined = options.headers;
 
   const postRpc = async (
     method: string,
     params: unknown,
     isNotification: boolean,
+    allowRefresh = true,
   ): Promise<unknown> => {
     const id = isNotification ? undefined : nextId;
     if (!isNotification) nextId += 1;
@@ -39,7 +42,7 @@ export const createHttpMcpClient = async (
     const headers: Record<string, string> = {
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
-      ...options.headers,
+      ...activeHeaders,
     };
     if (sessionId) {
       headers["mcp-session-id"] = sessionId;
@@ -57,6 +60,14 @@ export const createHttpMcpClient = async (
 
     const returnedSession = res.headers.get("mcp-session-id");
     if (returnedSession) sessionId = returnedSession;
+
+    if (res.status === 401 && allowRefresh && options.onUnauthorized) {
+      const refreshedHeaders = await options.onUnauthorized();
+      if (refreshedHeaders) {
+        activeHeaders = refreshedHeaders;
+        return postRpc(method, params, isNotification, false);
+      }
+    }
 
     if (!res.ok) {
       throw new Error(`HTTP MCP error ${res.status}: ${await res.text()}`);
