@@ -164,28 +164,45 @@ const toAiTools = (tools: readonly ToolDefinition[]) =>
     ]),
   );
 
+const toError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
+
 export const createLlmInvoker = (model: LanguageModelV1): LlmInvokeFn =>
   async ({ systemPrompt, messages, tools, signal, onTextDelta }) => {
+    let streamError: unknown;
     const result = streamText({
       model,
       system: systemPrompt,
       messages: toCoreMessages(messages),
       tools: tools.length > 0 ? toAiTools(tools) : undefined,
       abortSignal: signal,
+      maxRetries: 0,
+      onError: ({ error }) => {
+        streamError = error;
+      },
     });
 
     const textChunks: string[] = [];
-    for await (const delta of result.textStream) {
-      textChunks.push(delta);
-      onTextDelta(delta);
+    const toolCalls: ToolCallRecord[] = [];
+    for await (const part of result.fullStream) {
+      if (part.type === "error") {
+        throw toError(part.error);
+      }
+      if (part.type === "text-delta") {
+        textChunks.push(part.textDelta);
+        onTextDelta(part.textDelta);
+      } else if (part.type === "tool-call") {
+        toolCalls.push({
+          id: part.toolCallId,
+          name: part.toolName,
+          args: (part.args ?? {}) as Readonly<Record<string, unknown>>,
+        });
+      }
     }
 
-    const rawCalls = await result.toolCalls;
-    const toolCalls: readonly ToolCallRecord[] = rawCalls.map((tc) => ({
-      id: tc.toolCallId,
-      name: tc.toolName,
-      args: (tc.args ?? {}) as Readonly<Record<string, unknown>>,
-    }));
+    if (streamError !== undefined) {
+      throw toError(streamError);
+    }
 
     return {
       text: textChunks.join(""),
@@ -200,17 +217,32 @@ export const streamCatCompletion = async (params: {
   readonly signal?: AbortSignal;
   readonly onTextDelta: (delta: string) => void;
 }): Promise<string> => {
+  let streamError: unknown;
   const result = streamText({
     model: params.model,
     system: params.system,
     prompt: params.prompt,
     abortSignal: params.signal,
+    maxRetries: 0,
+    onError: ({ error }) => {
+      streamError = error;
+    },
   });
 
   const chunks: string[] = [];
-  for await (const delta of result.textStream) {
-    chunks.push(delta);
-    params.onTextDelta(delta);
+  for await (const part of result.fullStream) {
+    if (part.type === "error") {
+      throw toError(part.error);
+    }
+    if (part.type === "text-delta") {
+      chunks.push(part.textDelta);
+      params.onTextDelta(part.textDelta);
+    }
   }
+
+  if (streamError !== undefined) {
+    throw toError(streamError);
+  }
+
   return chunks.join("");
 };

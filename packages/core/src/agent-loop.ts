@@ -175,6 +175,7 @@ export const runAgentLoop = async (
           });
         }, 250)
       : undefined;
+    abortTimer?.unref?.();
 
     let turn: { readonly text: string; readonly toolCalls: readonly ToolCallRecord[] };
     try {
@@ -198,6 +199,8 @@ export const runAgentLoop = async (
           updatedSteering,
         );
       }
+      const message = error instanceof Error ? error.message : String(error);
+      params.onEvent({ type: "error", message });
       throw error;
     } finally {
       if (abortTimer) clearInterval(abortTimer);

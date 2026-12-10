@@ -151,13 +151,56 @@ describe("@cliai/providers", () => {
     expect(turn.toolCalls).toHaveLength(1);
     expect(turn.toolCalls[0]?.name).toBe("read");
 
+    const catModel = new MockLanguageModelV1({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "text-delta", textDelta: "Hello " },
+            { type: "text-delta", textDelta: "world!" },
+            {
+              type: "finish",
+              finishReason: "stop",
+              usage: { promptTokens: 5, completionTokens: 5 },
+            },
+          ],
+        }),
+        rawCall: { rawPrompt: null, rawSettings: {} },
+      }),
+    });
+
     const catDeltas: string[] = [];
     const catOut = await streamCatCompletion({
-      model: mockModel,
+      model: catModel,
       prompt: "say hi",
       onTextDelta: (d) => catDeltas.push(d),
     });
     expect(catOut).toBe("Hello world!");
     expect(catDeltas.join("")).toBe("Hello world!");
+  });
+
+  it("rejects immediately with the error when the LLM stream fails (e.g. missing API key)", async () => {
+    const failingModel = new MockLanguageModelV1({
+      doStream: async () => {
+        throw new Error("Missing API key (401 Unauthorized)");
+      },
+    });
+
+    const invoke = createLlmInvoker(failingModel);
+    await expect(
+      invoke({
+        systemPrompt: "sys",
+        messages: [{ role: "user", content: "hi" }],
+        tools: [],
+        onTextDelta: () => undefined,
+      }),
+    ).rejects.toThrow(/Missing API key/);
+
+    await expect(
+      streamCatCompletion({
+        model: failingModel,
+        prompt: "hi",
+        onTextDelta: () => undefined,
+      }),
+    ).rejects.toThrow(/Missing API key/);
   });
 });
