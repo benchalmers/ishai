@@ -7,7 +7,7 @@ export const CLI_MESSAGES = {
   agentsMdDesc: "Discover and print merged AGENTS.md instructions",
   skillsDesc: "Manage, generate, and execute .agents skills",
   steerDesc: "Steer a running agent session mid-call",
-  formatDesc: "Pretty-print piped cliai text or JSONL output",
+  formatDesc: "Pretty-print piped ishai text or JSONL output",
   answerDesc: "Answer a pending question for a paused headless session",
   catDesc: "Single-turn prompt completion (file or stdin)",
   agentDesc: "Run or continue a durable agent loop",
@@ -17,5 +17,5 @@ export const CLI_MESSAGES = {
   pluginNotFound: (name: string): string => `Plugin "${name}" is not registered in config.`,
   providerNotFound: (name: string): string => `Provider "${name}" is not configured.`,
   sessionHeader: (sessionId: string, subId?: string): string =>
-    subId ? `[cliai] session=${sessionId} subid=${subId}\n` : `[cliai] session=${sessionId}\n`,
+    subId ? `[ishai] session=${sessionId} subid=${subId}\n` : `[ishai] session=${sessionId}\n`,
 } as const;

@@ -23,40 +23,40 @@ importers:
 
   packages/cli:
     dependencies:
-      '@cliai/codemode':
+      '@ishai/codemode':
         specifier: workspace:*
         version: link:../codemode
-      '@cliai/config':
+      '@ishai/config':
         specifier: workspace:*
         version: link:../config
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
-      '@cliai/plugin-mcp':
+      '@ishai/plugin-mcp':
         specifier: workspace:*
         version: link:../plugin-mcp
-      '@cliai/plugin-webmcp':
+      '@ishai/plugin-webmcp':
         specifier: workspace:*
         version: link:../plugin-webmcp
-      '@cliai/plugin-webui':
+      '@ishai/plugin-webui':
         specifier: workspace:*
         version: link:../plugin-webui
-      '@cliai/prompts':
+      '@ishai/prompts':
         specifier: workspace:*
         version: link:../prompts
-      '@cliai/providers':
+      '@ishai/providers':
         specifier: workspace:*
         version: link:../providers
-      '@cliai/session':
+      '@ishai/session':
         specifier: workspace:*
         version: link:../session
-      '@cliai/subagents':
+      '@ishai/subagents':
         specifier: workspace:*
         version: link:../subagents
-      '@cliai/tools':
+      '@ishai/tools':
         specifier: workspace:*
         version: link:../tools
-      '@cliai/ui':
+      '@ishai/ui':
         specifier: workspace:*
         version: link:../ui
       commander:
@@ -71,7 +71,7 @@ importers:
 
   packages/codemode:
     dependencies:
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
       acorn:
@@ -107,10 +107,10 @@ importers:
 
   packages/plugin-mcp:
     dependencies:
-      '@cliai/config':
+      '@ishai/config':
         specifier: workspace:*
         version: link:../config
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
       zod:
@@ -119,10 +119,10 @@ importers:
 
   packages/plugin-webmcp:
     dependencies:
-      '@cliai/config':
+      '@ishai/config':
         specifier: workspace:*
         version: link:../config
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
       zod:
@@ -131,10 +131,10 @@ importers:
 
   packages/plugin-webui:
     dependencies:
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
-      '@cliai/session':
+      '@ishai/session':
         specifier: workspace:*
         version: link:../session
       zod:
@@ -143,7 +143,7 @@ importers:
 
   packages/prompts:
     dependencies:
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
       effect:
@@ -167,10 +167,10 @@ importers:
       '@ai-sdk/openai-compatible':
         specifier: ^0.2.16
         version: 0.2.16(zod@3.25.76)
-      '@cliai/config':
+      '@ishai/config':
         specifier: workspace:*
         version: link:../config
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
       ai:
@@ -185,7 +185,7 @@ importers:
 
   packages/session:
     dependencies:
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
       effect:
@@ -197,10 +197,10 @@ importers:
 
   packages/subagents:
     dependencies:
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
-      '@cliai/session':
+      '@ishai/session':
         specifier: workspace:*
         version: link:../session
       zod:
@@ -209,7 +209,7 @@ importers:
 
   packages/tools:
     dependencies:
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
       effect:
@@ -221,7 +221,7 @@ importers:
 
   packages/ui:
     dependencies:
-      '@cliai/core':
+      '@ishai/core':
         specifier: workspace:*
         version: link:../core
       effect:

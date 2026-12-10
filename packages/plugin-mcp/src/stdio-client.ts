@@ -65,7 +65,7 @@ export const createStdioMcpClient = async (
   await sendRequest("initialize", {
     protocolVersion: "2025-03-26",
     capabilities: {},
-    clientInfo: { name: "cliai", version: "0.1.0" },
+    clientInfo: { name: "ishai", version: "0.1.0" },
   });
   sendNotification("notifications/initialized", {});
 

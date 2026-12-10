@@ -1,9 +1,9 @@
-# cliai — Agent CLI Suite
+# ishai — Agent CLI Suite
 
-**`cliai`** is a simple, durable, composable command-line AI agent suite — *"curl for AI agents"*.
+**`ishai`** is a simple, durable, composable command-line AI agent suite — *"curl for AI agents"*.
 
 - **Zero external state**: Everything lives in an [`hconfig`](https://github.com/benchalmers/hconfig) directory (config hierarchy + append-only session/steering state).
-- **Composable Unix UX**: Plain text streams to `stdout`, metadata and traces go to `stderr`, structured `--json` / `--jsonl` modes enable piping, and `cliai format` renders human-friendly terminal output.
+- **Composable Unix UX**: Plain text streams to `stdout`, metadata and traces go to `stderr`, structured `--json` / `--jsonl` modes enable piping, and `ishai format` renders human-friendly terminal output.
 - **Extensible by default**: Built as a thin core kernel powered by [`plugish`](https://github.com/benchalmers/plugish), where built-in tools, providers, formatters, skills, question UIs, MCP/WebMCP, and CLI subcommands can all be extended or overridden by plugins.
 
 ## Documentation (OpenWiki)

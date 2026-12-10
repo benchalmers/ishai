@@ -4,8 +4,8 @@ import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { createCliaiKernel } from "@cliai/core";
-import { consumeSteering, createSessionStore } from "@cliai/session";
+import { createIshaiKernel } from "@ishai/core";
+import { consumeSteering, createSessionStore } from "@ishai/session";
 import {
   createSubagentManager,
   createSubagentsPlugin,
@@ -15,9 +15,9 @@ import {
 const execFileAsync = promisify(execFile);
 
 const makeTempDir = async (): Promise<string> =>
-  mkdtemp(join(tmpdir(), "cliai-subagent-test-"));
+  mkdtemp(join(tmpdir(), "ishai-subagent-test-"));
 
-describe("@cliai/subagents", () => {
+describe("@ishai/subagents", () => {
   it("spawns a background subagent, waits for output, lists status, and steers its session", async () => {
     const dir = await makeTempDir();
     const stateDir = join(dir, "state");
@@ -90,7 +90,7 @@ describe("@cliai/subagents", () => {
       });
 
       expect(spawned.worktree).toBeDefined();
-      expect(spawned.worktree?.branch).toContain("cliai/subagent-");
+      expect(spawned.worktree?.branch).toContain("ishai/subagent-");
 
       const finished = await manager.wait(spawned.id, { timeoutMs: 5000 });
       expect(finished.status).toBe("completed");
@@ -116,7 +116,7 @@ describe("@cliai/subagents", () => {
         spawnBaseArgs: [mockScript],
       });
 
-      const kernel = createCliaiKernel({ cwd: dir });
+      const kernel = createIshaiKernel({ cwd: dir });
       kernel.register(createSubagentsPlugin(manager));
       await kernel.start();
 

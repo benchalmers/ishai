@@ -4,7 +4,7 @@
 
 ## Global Flags & Defaults
 
-Every `cliai` command resolves omitted flags from the [`hconfig`](https://github.com/benchalmers/hconfig) hierarchy and built-in defaults.
+Every `ishai` command resolves omitted flags from the [`hconfig`](https://github.com/benchalmers/hconfig) hierarchy and built-in defaults.
 
 | Global Flag | Description |
 | --- | --- |
@@ -14,36 +14,36 @@ Every `cliai` command resolves omitted flags from the [`hconfig`](https://github
 | `-q, --quiet` | Suppress diagnostic output on `stderr`. |
 | `-v, --verbose` | Emit detailed traces on `stderr`. |
 | `-d, --debug` | Emit timestamped debug logs (config, provider, session, LLM & tool timings) on `stderr`. |
-| `-f, --format` | Format output on `stdout` (equivalent to piping through `cliai format`). |
+| `-f, --format` | Format output on `stdout` (equivalent to piping through `ishai format`). |
 | `--json` | Emit a single structured JSON result object on `stdout`. |
 | `--jsonl` | Stream structured JSONL events on `stdout`. |
 
 ## I/O & Streaming Contract ("Curl for AI")
 
-- **`stdout`**: Streams plain assistant text by default (or structured `--json` / `--jsonl`). Kept clean so output can always be redirected or piped (`cliai cat prompt.txt > out.md`).
+- **`stdout`**: Streams plain assistant text by default (or structured `--json` / `--jsonl`). Kept clean so output can always be redirected or piped (`ishai cat prompt.txt > out.md`).
 - **`stderr`**: Receives progress indicators, tool-call summaries, session/subid identifiers, warnings, and errors.
 - **Interactive prompts**: Question UIs and tool approval prompts render on `/dev/tty` (falling back to `stderr`) so `stdout` piping is never corrupted.
 
 ## Core Commands
 
-### `cliai cat`
+### `ishai cat`
 
 Single-turn, stateless prompt execution (no agent loop, no tools).
 
 ```sh
-cliai cat [--provider <provider>] [--model <model>] [<filename>]
-echo "Explain monads in 3 lines" | cliai cat
-cliai cat prompt.md | cliai format
+ishai cat [--provider <provider>] [--model <model>] [<filename>]
+echo "Explain monads in 3 lines" | ishai cat
+ishai cat prompt.md | ishai format
 ```
 
 - Reads from `<filename>` if provided, otherwise from `stdin`.
 
-### `cliai agent`
+### `ishai agent`
 
 Initiates or continues a durable, tool-using agent loop.
 
 ```sh
-cliai agent [options] [<input-or-filename>]
+ishai agent [options] [<input-or-filename>]
 ```
 
 | Flag | Description |
@@ -70,71 +70,71 @@ cliai agent [options] [<input-or-filename>]
 - Accepts input from a string argument, a file path, or `stdin`.
 - Logs all turns, tool calls, and outputs to the session's JSONL log inside the `hconfig` state area.
 
-### `cliai steer`
+### `ishai steer`
 
-Injects guidance into a currently running `cliai agent` session.
+Injects guidance into a currently running `ishai agent` session.
 
 ```sh
-cliai steer [--session <id>] [--abort] <message>
-echo "Skip the refactor and just fix the bug" | cliai steer
+ishai steer [--session <id>] [--abort] <message>
+echo "Skip the refactor and just fix the bug" | ishai steer
 ```
 
 - Appends a steering message to the session's filesystem steering queue.
 - `--abort` writes an abort signal so the running agent cancels its current in-flight LLM stream immediately and re-prompts with the steering message.
 
-### `cliai format`
+### `ishai format`
 
-Pretty-prints piped output from `cliai cat` or `cliai agent` (plain markdown or `--jsonl` event streams) for human reading in a terminal.
+Pretty-prints piped output from `ishai cat` or `ishai agent` (plain markdown or `--jsonl` event streams) for human reading in a terminal.
 
 ```sh
-cliai agent --jsonl "audit this repo" | cliai format
-cliai cat notes.md | cliai format
+ishai agent --jsonl "audit this repo" | ishai format
+ishai cat notes.md | ishai format
 ```
 
-### `cliai answer`
+### `ishai answer`
 
 Answers a pending multiple-choice question for a paused headless/non-interactive session.
 
 ```sh
-cliai answer [--session <id>] <choice-index-or-value>
-cliai answer [--session <id>] --decide
+ishai answer [--session <id>] <choice-index-or-value>
+ishai answer [--session <id>] --decide
 ```
 
 ## Configuration & Management Commands
 
-### `cliai config`
+### `ishai config`
 
 Inspect and mutate `hconfig` settings.
 
 ```sh
-cliai config get <key>
-cliai config set <key> <value>
-cliai config unset <key>
-cliai config list
-cliai config path
+ishai config get <key>
+ishai config set <key> <value>
+ishai config unset <key>
+ishai config list
+ishai config path
 ```
 
-### `cliai provider`
+### `ishai provider`
 
 Manage Vercel AI SDK provider definitions and credentials.
 
 ```sh
-cliai provider add <name> --type <openai-compat|anthropic|google|openai> [--base-url <url>] [--api-key <key-or-env:VAR>] [--default-model <model>]
-cliai provider remove <name>
-cliai provider list
-cliai provider default <name> [--model <model>]
+ishai provider add <name> --type <openai-compat|anthropic|google|openai> [--base-url <url>] [--api-key <key-or-env:VAR>] [--default-model <model>]
+ishai provider remove <name>
+ishai provider list
+ishai provider default <name> [--model <model>]
 ```
 
-### `cliai plugin`
+### `ishai plugin`
 
 Install, toggle, and inspect `plugish` plugins stored in `hconfig`.
 
 ```sh
-cliai plugin add <npm-pkg-or-local-path>
-cliai plugin remove <name>
-cliai plugin on <name>
-cliai plugin off <name>
-cliai plugin list
+ishai plugin add <npm-pkg-or-local-path>
+ishai plugin remove <name>
+ishai plugin on <name>
+ishai plugin off <name>
+ishai plugin list
 ```
 
 ## Composable Prompt, `AGENTS.md` & Skills Commands
@@ -143,56 +143,56 @@ Every internal building block is exposed as a standalone Unix tool:
 
 ```sh
 # Render the assembled system prompt (useful for debugging or piping)
-cliai prompt render [--session <id>] [--template <path>]
+ishai prompt render [--session <id>] [--template <path>]
 
 # Discover and emit merged AGENTS.md instructions for the current directory
-cliai agents-md [--cwd <dir>]
+ishai agents-md [--cwd <dir>]
 
 # Skills management & execution
-cliai skills list [--session <id>]
-cliai skills generate [--session <id>]        # Emit system prompt fragment for active skills
-cliai skills on <skill> [<session>]           # Enable a skill for a session (or globally)
-cliai skills off <skill> [<session>]          # Disable a skill for a session (or globally)
-cliai skills exec <skill> <script> [args...]  # Run a script provided by a skill
+ishai skills list [--session <id>]
+ishai skills generate [--session <id>]        # Emit system prompt fragment for active skills
+ishai skills on <skill> [<session>]           # Enable a skill for a session (or globally)
+ishai skills off <skill> [<session>]          # Disable a skill for a session (or globally)
+ishai skills exec <skill> <script> [args...]  # Run a script provided by a skill
 ```
 
 ## Phase 2 Commands (Plugins)
 
 ```sh
-# Standard MCP plugin (@cliai/plugin-mcp)
-cliai mcp add <name> --stdio "<cmd>" | --http <url>
-cliai mcp remove <name>
-cliai mcp list
-cliai mcp tools [<server>]
-cliai mcp call <server> <tool> [--args '<json>']
+# Standard MCP plugin (@ishai/plugin-mcp)
+ishai mcp add <name> --stdio "<cmd>" | --http <url>
+ishai mcp remove <name>
+ishai mcp list
+ishai mcp tools [<server>]
+ishai mcp call <server> <tool> [--args '<json>']
 
-# WebMCP plugin (@cliai/plugin-webmcp)
-cliai webmcp connect [--cdp <url>]
-cliai webmcp tools
-cliai webmcp call <tool> [--args '<json>']
+# WebMCP plugin (@ishai/plugin-webmcp)
+ishai webmcp connect [--cdp <url>]
+ishai webmcp tools
+ishai webmcp call <tool> [--args '<json>']
 
-# Optional Web UI plugin (@cliai/plugin-webui — off by default)
-cliai webui start [--host <host>] [--port <port>]
+# Optional Web UI plugin (@ishai/plugin-webui — off by default)
+ishai webui start [--host <host>] [--port <port>]
 
 # Code Mode prompt inspection & standalone execution
-cliai codemode prompt
-cliai codemode exec [code-or-file] [--auto] [--yolo] [--readonly]
+ishai codemode prompt
+ishai codemode exec [code-or-file] [--auto] [--yolo] [--readonly]
 
 # Subagents (background sessions + optional git worktrees)
-cliai subagent spawn <prompt> [--role <role>] [--worktree] [--auto] [--yolo]
-cliai subagent list [--json]
-cliai subagent status <id>
-cliai subagent wait <id> [--timeout <ms>]
-cliai subagent steer <id> <message> [--abort]
-cliai subagent cleanup <id>
-cliai subagent prompt
+ishai subagent spawn <prompt> [--role <role>] [--worktree] [--auto] [--yolo]
+ishai subagent list [--json]
+ishai subagent status <id>
+ishai subagent wait <id> [--timeout <ms>]
+ishai subagent steer <id> <message> [--abort]
+ishai subagent cleanup <id>
+ishai subagent prompt
 
 # Session inspection, compaction, and shell completions
-cliai session list [--json]
-cliai session show [id] [--json]
-cliai session tree [id]
-cliai session export [id]
-cliai session delete <id>
-cliai compact [--session <id>] [--from <subid>] [--json]
-cliai completion <bash|zsh|pwsh>
+ishai session list [--json]
+ishai session show [id] [--json]
+ishai session tree [id]
+ishai session export [id]
+ishai session delete <id>
+ishai compact [--session <id>] [--from <subid>] [--json]
+ishai completion <bash|zsh|pwsh>
 ```

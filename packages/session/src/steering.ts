@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { access, appendFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { SteeringEntry } from "@cliai/core";
+import type { SteeringEntry } from "@ishai/core";
 import { getSessionDir } from "./store.js";
 import type { SessionStore } from "./types.js";
 

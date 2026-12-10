@@ -1,5 +1,5 @@
 {
-  "name": "@cliai/plugin-mcp",
+  "name": "@ishai/plugin-mcp",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -15,8 +15,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@cliai/config": "workspace:*",
-    "@cliai/core": "workspace:*",
+    "@ishai/config": "workspace:*",
+    "@ishai/core": "workspace:*",
     "zod": "^3.24.2"
   }
 }

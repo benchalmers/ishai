@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { QuestionAnswer, QuestionPrompt } from "@cliai/core";
+import type { QuestionAnswer, QuestionPrompt } from "@ishai/core";
 import {
   enqueueSteer,
   getSessionMeta,
@@ -9,7 +9,7 @@ import {
   listSessions,
   setPendingQuestion,
   type SessionStore,
-} from "@cliai/session";
+} from "@ishai/session";
 import { WEBUI_MESSAGES } from "./messages.js";
 
 export interface WebUiServerOptions {

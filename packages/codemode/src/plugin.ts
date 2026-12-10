@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CliaiPlugin, ToolDefinition } from "@cliai/core";
+import type { IshaiPlugin, ToolDefinition } from "@ishai/core";
 import { CODEMODE_MESSAGES } from "./messages.js";
 import { generateCodemodePrompt } from "./prompt.js";
 import { executeCodemode } from "./sandbox.js";
@@ -14,8 +14,8 @@ export interface CodemodePluginOptions {
 
 export const createCodemodePlugin = (
   options: CodemodePluginOptions,
-): CliaiPlugin => ({
-  id: "@cliai/codemode",
+): IshaiPlugin => ({
+  id: "@ishai/codemode",
   version: "0.1.0",
   activate: ({ services }) => {
     services.registry.registerTool({

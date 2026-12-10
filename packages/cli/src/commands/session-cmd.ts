@@ -1,13 +1,13 @@
 import type { Command } from "commander";
-import { createConfigArea } from "@cliai/config";
+import { createConfigArea } from "@ishai/config";
 import {
   createSessionStore,
   enqueueSteer,
   getLastSession,
   getSessionMeta,
   setPendingQuestion,
-} from "@cliai/session";
-import { formatStreamChunk, parseQuestionChoice } from "@cliai/ui";
+} from "@ishai/session";
+import { formatStreamChunk, parseQuestionChoice } from "@ishai/ui";
 import { readStreamToString } from "../io.js";
 import { CLI_MESSAGES } from "../messages.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";

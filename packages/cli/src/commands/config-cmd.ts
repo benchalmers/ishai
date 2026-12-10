@@ -6,7 +6,7 @@ import {
   saveConfig,
   setConfigValue,
   unsetConfigValue,
-} from "@cliai/config";
+} from "@ishai/config";
 import { parseScalarValue } from "../io.js";
 import { CLI_MESSAGES } from "../messages.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";

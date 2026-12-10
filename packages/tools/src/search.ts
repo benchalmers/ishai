@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
-import type { ToolDefinition } from "@cliai/core";
+import type { ToolDefinition } from "@ishai/core";
 
 const DEFAULT_IGNORES = new Set(["node_modules", ".git", "dist", "coverage"]);
 

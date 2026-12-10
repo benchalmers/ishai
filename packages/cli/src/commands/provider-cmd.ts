@@ -5,7 +5,7 @@ import {
   ProviderTypeSchema,
   saveConfig,
   saveSecret,
-} from "@cliai/config";
+} from "@ishai/config";
 import { CLI_MESSAGES } from "../messages.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 

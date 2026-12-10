@@ -51,7 +51,7 @@ export const ToolsConfigSchema = z.object({
     write: "ask",
     edit: "ask",
     bash: "ask",
-    cliai: "ask",
+    ishai: "ask",
     ask_question: "allow",
   }),
 });
@@ -59,7 +59,7 @@ export const ToolsConfigSchema = z.object({
 export type ToolsConfig = z.infer<typeof ToolsConfigSchema>;
 
 export const DEFAULT_SYSTEM_TEMPLATE = [
-  "You are cliai, a helpful, concise, and durable command-line AI agent.",
+  "You are ishai, a helpful, concise, and durable command-line AI agent.",
   "",
   "{{agents_md}}",
   "",
@@ -127,7 +127,7 @@ export const AgentRuntimeConfigSchema = z.object({
   autoCompactChars: z.number().int().min(0).default(0),
 });
 
-export const CliaiConfigSchema = z.object({
+export const IshaiConfigSchema = z.object({
   defaultProvider: z.string().optional(),
   defaultModel: z.string().optional(),
   providers: z.record(ProviderConfigSchema).default({}),
@@ -143,6 +143,6 @@ export const CliaiConfigSchema = z.object({
   agent: AgentRuntimeConfigSchema.default({}),
 });
 
-export type CliaiConfig = z.infer<typeof CliaiConfigSchema>;
+export type IshaiConfig = z.infer<typeof IshaiConfigSchema>;
 
-export const DEFAULT_CONFIG: CliaiConfig = CliaiConfigSchema.parse({});
+export const DEFAULT_CONFIG: IshaiConfig = IshaiConfigSchema.parse({});

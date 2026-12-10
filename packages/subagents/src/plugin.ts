@@ -1,11 +1,11 @@
 import { z } from "zod";
-import type { CliaiPlugin } from "@cliai/core";
+import type { IshaiPlugin } from "@ishai/core";
 import type { SubagentManager } from "./manager.js";
 import { SUBAGENT_MESSAGES } from "./messages.js";
 import { generateSubagentsPrompt } from "./prompt.js";
 
-export const createSubagentsPlugin = (manager: SubagentManager): CliaiPlugin => ({
-  id: "@cliai/subagents",
+export const createSubagentsPlugin = (manager: SubagentManager): IshaiPlugin => ({
+  id: "@ishai/subagents",
   version: "0.1.0",
   activate: ({ services }) => {
     services.registry.registerTool({

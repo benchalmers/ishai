@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createSession, createSessionStore, enqueueSteer } from "@cliai/session";
+import { createSession, createSessionStore, enqueueSteer } from "@ishai/session";
 import { SUBAGENT_MESSAGES } from "./messages.js";
 import { SubagentRecordSchema, type SubagentRecord } from "./types.js";
 import { createGitWorktree, removeGitWorktree } from "./worktree.js";

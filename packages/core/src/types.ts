@@ -118,7 +118,7 @@ export type PromptVariableResolver = (context: {
   readonly sessionId?: string;
 }) => Promise<string> | string;
 
-export interface CliaiRegistry {
+export interface IshaiRegistry {
   readonly registerTool: <TInput>(tool: ToolDefinition<TInput>) => void;
   readonly unregisterTool: (name: string) => void;
   readonly getTool: (name: string) => ToolDefinition | undefined;
@@ -135,24 +135,24 @@ export interface CliaiRegistry {
   readonly listCommandRegistrars: () => readonly ((program: unknown) => void)[];
 }
 
-export interface CliaiPluginServices {
-  readonly registry: CliaiRegistry;
+export interface IshaiPluginServices {
+  readonly registry: IshaiRegistry;
 }
 
-export interface CliaiPlugin {
+export interface IshaiPlugin {
   readonly id: string;
   readonly version?: string;
   readonly dependencies?: readonly string[];
   readonly activate: (
     context: {
-      readonly services: CliaiPluginServices;
+      readonly services: IshaiPluginServices;
       readonly dependencies: Readonly<Record<string, unknown>>;
     },
     options?: Readonly<Record<string, unknown>>,
   ) => Promise<unknown> | unknown;
   readonly deactivate?: (
     context: {
-      readonly services: CliaiPluginServices;
+      readonly services: IshaiPluginServices;
       readonly dependencies: Readonly<Record<string, unknown>>;
     },
     options?: Readonly<Record<string, unknown>>,

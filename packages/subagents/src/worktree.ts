@@ -17,7 +17,7 @@ export const createGitWorktree = async (
   await mkdir(worktreesDir, { recursive: true });
 
   const worktreePath = join(worktreesDir, subagentId);
-  const branch = `cliai/subagent-${subagentId}`;
+  const branch = `ishai/subagent-${subagentId}`;
 
   await execFileAsync(
     "git",

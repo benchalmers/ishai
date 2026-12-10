@@ -2,9 +2,9 @@ import { createHConfig, type HConfigClient } from "@hconfig/core";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { CliaiConfigSchema, DEFAULT_CONFIG, type CliaiConfig } from "./schema.js";
+import { IshaiConfigSchema, DEFAULT_CONFIG, type IshaiConfig } from "./schema.js";
 
-const CONFIG_LOGICAL_PATH = ".cliai/config.json";
+const CONFIG_LOGICAL_PATH = ".ishai/config.json";
 
 export interface ConfigArea {
   readonly currentDir: string;
@@ -40,14 +40,14 @@ export const createConfigArea = async (
 ): Promise<ConfigArea> => {
   const home = options.homeDir ?? homedir();
   const envSource = options.env ?? process.env;
-  const envDir = envSource.CLIAI_CONFIG_DIR ?? envSource.HCONFIG_DIR;
+  const envDir = envSource.ISHAI_CONFIG_DIR ?? envSource.HCONFIG_DIR;
   const rawDir = options.configDir ?? envDir ?? join(home, ".hconfig", ".root");
   const currentDir = ensureDotScopedDir(rawDir);
 
   await mkdir(currentDir, { recursive: true });
   const hconfig = createHConfig({ dir: currentDir });
   const ctx = await hconfig.getContext();
-  const stateDir = join(ctx.currentDir, ".cliai", "state");
+  const stateDir = join(ctx.currentDir, ".ishai", "state");
   await mkdir(stateDir, { recursive: true });
 
   return {
@@ -58,11 +58,11 @@ export const createConfigArea = async (
   };
 };
 
-export const loadConfig = async (area: ConfigArea): Promise<CliaiConfig> => {
+export const loadConfig = async (area: ConfigArea): Promise<IshaiConfig> => {
   try {
     const raw = await area.hconfig.readTextFile(CONFIG_LOGICAL_PATH);
     const parsed: unknown = JSON.parse(raw);
-    return CliaiConfigSchema.parse(parsed);
+    return IshaiConfigSchema.parse(parsed);
   } catch (error) {
     const tag = (error as { readonly _tag?: string })?._tag;
     const message = error instanceof Error ? error.message : String(error);
@@ -75,9 +75,9 @@ export const loadConfig = async (area: ConfigArea): Promise<CliaiConfig> => {
 
 export const saveConfig = async (
   area: ConfigArea,
-  config: CliaiConfig,
-): Promise<CliaiConfig> => {
-  const validated = CliaiConfigSchema.parse(config);
+  config: IshaiConfig,
+): Promise<IshaiConfig> => {
+  const validated = IshaiConfigSchema.parse(config);
   await area.hconfig.writeFile(
     CONFIG_LOGICAL_PATH,
     `${JSON.stringify(validated, null, 2)}\n`,

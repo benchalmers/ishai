@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createCliaiKernel } from "@cliai/core";
+import { createIshaiKernel } from "@ishai/core";
 import {
   connectMcpServer,
   createMcpPlugin,
@@ -88,7 +88,7 @@ const STDIO_MOCK_SCRIPT = [
   "});",
 ].join("\n");
 
-describe("@cliai/plugin-mcp", () => {
+describe("@ishai/plugin-mcp", () => {
   it("connects to a stdio MCP server, lists tools, and calls a tool", async () => {
     const client = await connectMcpServer("local-stdio", {
       transport: "stdio",
@@ -112,7 +112,7 @@ describe("@cliai/plugin-mcp", () => {
   it("connects to Streamable HTTP and SSE MCP servers and registers tools via plugish", async () => {
     const httpServer = await startMockHttpMcpServer("sse");
     try {
-      const kernel = createCliaiKernel({ cwd: process.cwd() });
+      const kernel = createIshaiKernel({ cwd: process.cwd() });
       kernel.register(
         createMcpPlugin({
           servers: {

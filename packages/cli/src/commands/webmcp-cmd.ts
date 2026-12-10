@@ -1,8 +1,8 @@
 import type { Command } from "commander";
-import { createConfigArea, loadConfig, saveConfig } from "@cliai/config";
-import { createWebMcpClient, discoverCdpTargets } from "@cliai/plugin-webmcp";
-import { startWebUiServer } from "@cliai/plugin-webui";
-import { createSessionStore } from "@cliai/session";
+import { createConfigArea, loadConfig, saveConfig } from "@ishai/config";
+import { createWebMcpClient, discoverCdpTargets } from "@ishai/plugin-webmcp";
+import { startWebUiServer } from "@ishai/plugin-webui";
+import { createSessionStore } from "@ishai/session";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 
 export const registerWebMcpAndUiCommands = (
@@ -99,6 +99,6 @@ export const registerWebMcpAndUiCommands = (
         port: opts.port ? Number.parseInt(opts.port, 10) : undefined,
         sessionStore: store,
       });
-      deps.stdout.write(`cliai Web UI listening at ${server.url}\n`);
+      deps.stdout.write(`ishai Web UI listening at ${server.url}\n`);
     });
 };

@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { createConfigArea, loadConfig, saveConfig } from "@cliai/config";
+import { createConfigArea, loadConfig, saveConfig } from "@ishai/config";
 import {
   buildEnvSummary,
   discoverAgentsMd,
@@ -10,8 +10,8 @@ import {
   generateSkillsPrompt,
   renderSystemPrompt,
   runSkillScript,
-} from "@cliai/prompts";
-import { createSessionStore, getSessionMeta, setSessionSkill } from "@cliai/session";
+} from "@ishai/prompts";
+import { createSessionStore, getSessionMeta, setSessionSkill } from "@ishai/session";
 import { CLI_MESSAGES } from "../messages.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 

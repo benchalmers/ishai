@@ -8,7 +8,7 @@ import {
   type QuestionAnswer,
   type QuestionPrompt,
   type ToolDefinition,
-} from "@cliai/core";
+} from "@ishai/core";
 import { createGlobTool, createGrepTool } from "./search.js";
 import { createWebFetchTool } from "./web-fetch.js";
 
@@ -16,7 +16,7 @@ const execAsync = promisify(exec);
 
 export interface BuiltinToolDeps {
   readonly askQuestion: (prompt: QuestionPrompt) => Promise<QuestionAnswer>;
-  readonly runCliai: (
+  readonly runIshai: (
     args: readonly string[],
     options: { readonly cwd: string; readonly configDir?: string },
   ) => Promise<{ readonly stdout: string; readonly stderr: string; readonly exitCode: number }>;
@@ -123,22 +123,22 @@ const createBashTool = (): ToolDefinition<{
   },
 });
 
-const createCliaiTool = (
-  runCliai: BuiltinToolDeps["runCliai"],
+const createIshaiTool = (
+  runIshai: BuiltinToolDeps["runIshai"],
 ): ToolDefinition<{ readonly args: readonly string[] }> => ({
-  name: "cliai",
-  description: "Invoke a cliai subcommand (for sub-agents, branching, skills, or prompt tools).",
+  name: "ishai",
+  description: "Invoke a ishai subcommand (for sub-agents, branching, skills, or prompt tools).",
   category: "orchestrate",
   inputSchema: z.object({
     args: z.array(z.string().min(1)).min(1),
   }),
   execute: async ({ args }, ctx) => {
-    const result = await runCliai(args, {
+    const result = await runIshai(args, {
       cwd: ctx.cwd,
       configDir: ctx.configDir,
     });
     if (result.exitCode !== 0) {
-      throw new Error(`cliai exited with code ${result.exitCode}: ${result.stderr}`);
+      throw new Error(`ishai exited with code ${result.exitCode}: ${result.stderr}`);
     }
     return result.stdout;
   },
@@ -179,6 +179,6 @@ export const createBuiltinTools = (
   createGrepTool() as unknown as ToolDefinition,
   createWebFetchTool() as unknown as ToolDefinition,
   createBashTool() as unknown as ToolDefinition,
-  createCliaiTool(deps.runCliai) as unknown as ToolDefinition,
+  createIshaiTool(deps.runIshai) as unknown as ToolDefinition,
   createAskQuestionTool(deps.askQuestion) as unknown as ToolDefinition,
 ];

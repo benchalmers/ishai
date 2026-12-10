@@ -1,4 +1,4 @@
-import type { AgentEvent } from "@cliai/core";
+import type { AgentEvent } from "@ishai/core";
 import { UI_MESSAGES } from "./messages.js";
 
 const ANSI = {

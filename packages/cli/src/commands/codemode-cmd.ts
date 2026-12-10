@@ -1,8 +1,8 @@
 import type { Command } from "commander";
-import { createConfigArea, loadConfig } from "@cliai/config";
-import { executeCodemode, generateCodemodePrompt } from "@cliai/codemode";
-import { createBuiltinTools, evaluateToolPolicy } from "@cliai/tools";
-import { createTerminalQuestionUi, promptToolApproval } from "@cliai/ui";
+import { createConfigArea, loadConfig } from "@ishai/config";
+import { executeCodemode, generateCodemodePrompt } from "@ishai/codemode";
+import { createBuiltinTools, evaluateToolPolicy } from "@ishai/tools";
+import { createTerminalQuestionUi, promptToolApproval } from "@ishai/ui";
 import { resolveTextInput } from "../io.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 
@@ -29,7 +29,7 @@ export const registerCodemodeCommands = (
         output: deps.stderr,
         nonInteractive: !deps.isTTY,
       }),
-      runCliai: async () => ({ stdout: "", stderr: "", exitCode: 0 }),
+      runIshai: async () => ({ stdout: "", stderr: "", exitCode: 0 }),
     });
 
   cmd

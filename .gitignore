@@ -13,8 +13,8 @@ coverage/
 .env.*
 !.env.example
 
-# Local cliai config & state
-.cliai/
+# Local ishai config & state
+.ishai/
 
 # Logs
 *.log

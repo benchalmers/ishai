@@ -1,5 +1,5 @@
 export const WEBUI_MESSAGES = {
-  title: "cliai Web UI",
+  title: "ishai Web UI",
   subtitle: "Answer pending agent questions and browse durable session trees",
   questionsHeading: "Pending Questions",
   sessionsHeading: "Sessions",

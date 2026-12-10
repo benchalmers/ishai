@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createCliaiKernel } from "@cliai/core";
+import { createIshaiKernel } from "@ishai/core";
 import {
   buildCallToolExpression,
   buildListToolsExpression,
@@ -10,7 +10,7 @@ import {
   discoverCdpTargets,
 } from "./index.js";
 
-describe("@cliai/plugin-webmcp", () => {
+describe("@ishai/plugin-webmcp", () => {
   it("discovers open page targets from a Chrome DevTools Protocol /json/list endpoint", async () => {
     const server = createServer((req, res) => {
       if (req.url === "/json/list" || req.url === "/json") {
@@ -75,7 +75,7 @@ describe("@cliai/plugin-webmcp", () => {
     const callResult = await client.callTool("search_products", { q: "widget" });
     expect(callResult).toContain("Widget A");
 
-    const kernel = createCliaiKernel({ cwd: process.cwd() });
+    const kernel = createIshaiKernel({ cwd: process.cwd() });
     kernel.register(createWebMcpPlugin({ client }));
     await kernel.start();
 

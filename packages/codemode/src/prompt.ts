@@ -1,4 +1,4 @@
-import type { ToolDefinition } from "@cliai/core";
+import type { ToolDefinition } from "@ishai/core";
 import { CODEMODE_MESSAGES } from "./messages.js";
 
 const formatToolCallSignature = (name: string): string =>

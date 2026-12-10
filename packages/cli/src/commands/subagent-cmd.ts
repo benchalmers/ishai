@@ -1,6 +1,6 @@
 import type { Command } from "commander";
-import { createConfigArea } from "@cliai/config";
-import { createSubagentManager, generateSubagentsPrompt } from "@cliai/subagents";
+import { createConfigArea } from "@ishai/config";
+import { createSubagentManager, generateSubagentsPrompt } from "@ishai/subagents";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 
 export const registerSubagentCommands = (
@@ -39,7 +39,7 @@ export const registerSubagentCommands = (
 
   cmd
     .command("spawn <prompt>")
-    .description("Spawn a background cliai subagent in a new durable session")
+    .description("Spawn a background ishai subagent in a new durable session")
     .option("--role <role>", "Role label for the subagent", "worker")
     .option("--worktree", "Run the subagent in an isolated git worktree")
     .option("--auto", "Auto-approve allowed/ask tools in the subagent")

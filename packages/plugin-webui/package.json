@@ -1,5 +1,5 @@
 {
-  "name": "@cliai/plugin-webui",
+  "name": "@ishai/plugin-webui",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -15,8 +15,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@cliai/core": "workspace:*",
-    "@cliai/session": "workspace:*",
+    "@ishai/core": "workspace:*",
+    "@ishai/session": "workspace:*",
     "zod": "^3.24.2"
   }
 }

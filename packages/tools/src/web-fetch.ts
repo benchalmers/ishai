@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ToolDefinition } from "@cliai/core";
+import type { ToolDefinition } from "@ishai/core";
 
 export const htmlToReadableText = (html: string): string =>
   html
@@ -40,7 +40,7 @@ export const createWebFetchTool = (): ToolDefinition<{
 
     const res = await fetch(url, {
       signal: AbortSignal.timeout(timeoutMs ?? 15_000),
-      headers: { "user-agent": "cliai/0.1.0" },
+      headers: { "user-agent": "ishai/0.1.0" },
     });
 
     if (!res.ok) {

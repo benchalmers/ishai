@@ -1,6 +1,6 @@
 import type { Command } from "commander";
-import { createConfigArea, loadConfig, saveConfig, type McpServerConfig } from "@cliai/config";
-import { connectMcpServer } from "@cliai/plugin-mcp";
+import { createConfigArea, loadConfig, saveConfig, type McpServerConfig } from "@ishai/config";
+import { connectMcpServer } from "@ishai/plugin-mcp";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 
 const parseCommandString = (raw: string): { readonly command: string; readonly args: string[] } => {

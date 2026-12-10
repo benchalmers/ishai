@@ -1,5 +1,5 @@
 import { isAbsolute, relative, resolve } from "node:path";
-import type { ToolCategory } from "@cliai/core";
+import type { ToolCategory } from "@ishai/core";
 
 export type PolicyAction = "allow" | "ask" | "deny";
 

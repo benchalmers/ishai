@@ -2,7 +2,7 @@
 
 > Back to [Wiki Home](README.md)
 
-## Built-in Tools (`@cliai/tools`)
+## Built-in Tools (`@ishai/tools`)
 
 All built-in tools are registered through the `plugish` tool hook so plugins can add, wrap, or override them.
 
@@ -15,10 +15,10 @@ All built-in tools are registered through the `plugish` tool hook so plugins can
 | `write` | Mutating | Create or overwrite files. |
 | `edit` | Mutating | Targeted text replacement inside existing files. |
 | `bash` | Mutating | Execute shell commands with captured stdout/stderr and exit code. |
-| `cliai` | Orchestration | Invoke `cliai` subcommands or spawn isolated/branched sub-agent runs (`cliai agent --new` / `--from`) inheriting `--config` and lineage metadata. |
+| `ishai` | Orchestration | Invoke `ishai` subcommands or spawn isolated/branched sub-agent runs (`ishai agent --new` / `--from`) inheriting `--config` and lineage metadata. |
 | `ask_question` | Interactive | Present a structured multiple-choice question to the user (with a built-in *"Let agent decide"* option). |
 | `codemode` | Orchestration | Execute an async JavaScript snippet in an `acorn`-validated `node:vm` sandbox with async `tools.*` bindings for all active tools (each call still enforced by workspace sandbox & policy). |
-| `subagent_*` | Orchestration | Delegate parallel background `cliai agent --new` subagents (`subagent_spawn`, `subagent_status`, `subagent_wait`, `subagent_steer`, `subagent_cleanup`) with optional isolated git worktrees (`worktree: true`). |
+| `subagent_*` | Orchestration | Delegate parallel background `ishai agent --new` subagents (`subagent_spawn`, `subagent_status`, `subagent_wait`, `subagent_steer`, `subagent_cleanup`) with optional isolated git worktrees (`worktree: true`). |
 
 ### Tool Permission Policy & Workspace Sandbox
 
@@ -34,36 +34,36 @@ Permissions are configured in `hconfig` and evaluated before every tool call:
   - `--readonly`: Denies all mutating tools for the invocation.
 - **Non-interactive fallback**: When `stdin`/`/dev/tty` is unavailable and a tool evaluates to `ask`, it safely denies unless `--auto` or `--yolo` is passed.
 
-## Composable Prompt Templates (`@cliai/prompts`)
+## Composable Prompt Templates (`@ishai/prompts`)
 
-`cliai agent` constructs its system prompt from a configurable template stored in `hconfig` (overridable via `--system`, `--system-file`, or bypassed entirely with `--system-raw`).
+`ishai agent` constructs its system prompt from a configurable template stored in `hconfig` (overridable via `--system`, `--system-file`, or bypassed entirely with `--system-raw`).
 
 ### Template Variables
 
 | Placeholder | Source |
 | --- | --- |
 | `{{agents_md}}` | Hierarchically discovered `AGENTS.md` files (from `~/.agents/AGENTS.md` down through parent directories to `cwd`). |
-| `{{skills}}` | Output of the active skills generator (identical to `cliai skills generate`). |
-| `{{codemode}}` | Code Mode system prompt instructions and `tools.*` API reference (identical to `cliai codemode prompt`). |
-| `{{subagents}}` | Subagent delegation instructions (`subagent_spawn`, `subagent_wait`, git worktrees; identical to `cliai subagent prompt`). |
+| `{{skills}}` | Output of the active skills generator (identical to `ishai skills generate`). |
+| `{{codemode}}` | Code Mode system prompt instructions and `tools.*` API reference (identical to `ishai codemode prompt`). |
+| `{{subagents}}` | Subagent delegation instructions (`subagent_spawn`, `subagent_wait`, git worktrees; identical to `ishai subagent prompt`). |
 | `{{env}}` | Runtime environment metadata (OS, shell, working directory, date). |
 | `{{custom.*}}` | User-defined or plugin-provided template variables from `hconfig` / `plugish`. |
 
 Each component can be run standalone for inspection or Unix piping:
-- `cliai agents-md`
-- `cliai skills generate`
-- `cliai prompt render`
+- `ishai agents-md`
+- `ishai skills generate`
+- `ishai prompt render`
 
 ## `.agents/` Folder & Skills Support
 
-`cliai` follows the `.agents/` convention:
+`ishai` follows the `.agents/` convention:
 
 - Discovers `AGENTS.md` files from `~/.agents/AGENTS.md` and project ancestors up to the current working directory.
 - Discovers skills from `~/.agents/skills/` and `<project>/.agents/skills/` (each skill containing a `SKILL.md` and optional helper scripts).
-- **Per-session skill toggles**: `cliai skills on <skill> [<session>]` and `cliai skills off <skill> [<session>]` enable or disable skills cleanly in session metadata (or globally in `hconfig` when no session is specified).
-- **Skill script execution**: `cliai skills exec <skill> <script> [args...]` runs bundled skill scripts in a predictable environment.
+- **Per-session skill toggles**: `ishai skills on <skill> [<session>]` and `ishai skills off <skill> [<session>]` enable or disable skills cleanly in session metadata (or globally in `hconfig` when no session is specified).
+- **Skill script execution**: `ishai skills exec <skill> <script> [args...]` runs bundled skill scripts in a predictable environment.
 
-## Interactive Multiple-Choice Question UI (`@cliai/ui`)
+## Interactive Multiple-Choice Question UI (`@ishai/ui`)
 
 When the agent calls `ask_question`, it supplies a question prompt and a list of options (optionally recommending one).
 
@@ -76,6 +76,6 @@ When the agent calls `ask_question`, it supplies a question prompt and a list of
 2. **Non-interactive / Headless (`--autonomous` or no TTY)**:
    - Configurable in `hconfig` to either:
      - **Auto-decide**: Immediately returns *"Let agent make its own best decision"*, or
-     - **Pause & exit**: Persists the pending question to the session state and exits with a dedicated exit code so the user (or a script/UI) can answer later via `cliai answer <choice | --decide>`.
+     - **Pause & exit**: Persists the pending question to the session state and exits with a dedicated exit code so the user (or a script/UI) can answer later via `ishai answer <choice | --decide>`.
 3. **Pluggable UI**:
    - The question UI is registered via a `plugish` hook (`ui:askQuestion`), allowing a Phase 2 Web UI plugin (e.g., React/Vite on `innsmouth` via `portish`) to replace the terminal selector seamlessly.

@@ -1,9 +1,9 @@
 {
-  "name": "@cliai/cli",
+  "name": "@ishai/cli",
   "version": "0.1.0",
   "type": "module",
   "bin": {
-    "cliai": "./dist/bin.js"
+    "ishai": "./dist/bin.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -18,18 +18,18 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@cliai/codemode": "workspace:*",
-    "@cliai/config": "workspace:*",
-    "@cliai/core": "workspace:*",
-    "@cliai/plugin-mcp": "workspace:*",
-    "@cliai/plugin-webmcp": "workspace:*",
-    "@cliai/plugin-webui": "workspace:*",
-    "@cliai/prompts": "workspace:*",
-    "@cliai/providers": "workspace:*",
-    "@cliai/session": "workspace:*",
-    "@cliai/subagents": "workspace:*",
-    "@cliai/tools": "workspace:*",
-    "@cliai/ui": "workspace:*",
+    "@ishai/codemode": "workspace:*",
+    "@ishai/config": "workspace:*",
+    "@ishai/core": "workspace:*",
+    "@ishai/plugin-mcp": "workspace:*",
+    "@ishai/plugin-webmcp": "workspace:*",
+    "@ishai/plugin-webui": "workspace:*",
+    "@ishai/prompts": "workspace:*",
+    "@ishai/providers": "workspace:*",
+    "@ishai/session": "workspace:*",
+    "@ishai/subagents": "workspace:*",
+    "@ishai/tools": "workspace:*",
+    "@ishai/ui": "workspace:*",
     "commander": "^13.1.0",
     "effect": "^3.15.0",
     "zod": "^3.24.2"

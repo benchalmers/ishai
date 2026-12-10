@@ -9,7 +9,7 @@ import { createCliProgram, type CliRuntimeDeps } from "./index.js";
 import { parseScalarValue } from "./io.js";
 
 const makeTempDir = async (): Promise<string> =>
-  mkdtemp(join(tmpdir(), "cliai-cli-test-"));
+  mkdtemp(join(tmpdir(), "ishai-cli-test-"));
 
 const runCli = async (
   args: readonly string[],
@@ -47,7 +47,7 @@ const runCli = async (
   });
 
   program.exitOverride();
-  await program.parseAsync(["node", "cliai", ...args]);
+  await program.parseAsync(["node", "ishai", ...args]);
 
   return {
     stdout: outChunks.join(""),
@@ -55,10 +55,10 @@ const runCli = async (
   };
 };
 
-describe("@cliai/cli integration", () => {
+describe("@ishai/cli integration", () => {
   it("manages config, providers, and plugins via CLI subcommands", async () => {
     const dir = await makeTempDir();
-    const cfg = join(dir, ".cliai");
+    const cfg = join(dir, ".ishai");
     try {
       await runCli(["--config", cfg, "config", "set", "defaultModel", "gpt-4o"], { cwd: dir });
       await runCli(["--config", cfg, "config", "set", "tools.policy.bash", "allow"], { cwd: dir });
@@ -113,7 +113,7 @@ describe("@cliai/cli integration", () => {
       await runCli(["--config", cfg, "plugin", "on", "./my-plugin.js"], { cwd: dir });
       await runCli(["--config", cfg, "plugin", "remove", "./my-plugin.js"], { cwd: dir });
       const pathRes = await runCli(["--config", cfg, "config", "path"], { cwd: dir });
-      expect(pathRes.stdout).toContain(".cliai");
+      expect(pathRes.stdout).toContain(".ishai");
       const listCfg = await runCli(["--config", cfg, "config", "list"], { cwd: dir });
       expect(listCfg.stdout).toContain("bifrost");
       await runCli(["--config", cfg, "config", "unset", "defaultModel"], { cwd: dir });
@@ -125,7 +125,7 @@ describe("@cliai/cli integration", () => {
 
   it("exposes composable prompt, agents-md, skills, and format commands", async () => {
     const dir = await makeTempDir();
-    const cfg = join(dir, ".cliai");
+    const cfg = join(dir, ".ishai");
     try {
       const skillDir = join(dir, ".agents", "skills", "audit");
       await mkdir(skillDir, { recursive: true });
@@ -171,9 +171,9 @@ describe("@cliai/cli integration", () => {
     }
   });
 
-  it("runs `cliai cat`, `cliai agent` (resume-by-default + branching), and `cliai steer`", async () => {
+  it("runs `ishai cat`, `ishai agent` (resume-by-default + branching), and `ishai steer`", async () => {
     const dir = await makeTempDir();
-    const cfg = join(dir, ".cliai");
+    const cfg = join(dir, ".ishai");
     try {
       await runCli(
         [
@@ -299,10 +299,10 @@ describe("@cliai/cli integration", () => {
         },
       );
       expect(plainRun.stdout).toBe("streamed-ok");
-      expect(plainRun.stderr).toContain("[cliai] session=");
+      expect(plainRun.stderr).toContain("[ishai] session=");
       expect(plainRun.stderr).not.toContain("[webui]");
 
-      // Explicit opt-in: `cliai agent --webui` starts inline Web UI and closes cleanly
+      // Explicit opt-in: `ishai agent --webui` starts inline Web UI and closes cleanly
       const webUiRun = await runCli(
         ["--config", cfg, "agent", "--webui", "Hello webui flag"],
         {
@@ -361,7 +361,7 @@ describe("@cliai/cli integration", () => {
       expect(debugAgent.stderr).toContain("tool: finished");
       expect(debugAgent.stderr).toContain("turn: completed");
 
-      // --format flag on cat and agent (equivalent to piping through `cliai format`)
+      // --format flag on cat and agent (equivalent to piping through `ishai format`)
       const fmtCat = await runCli(["--config", cfg, "cat", "--format"], {
         cwd: dir,
         stdinText: "fmt-cat",
@@ -509,7 +509,7 @@ describe("@cliai/cli integration", () => {
       const sessExport = await runCli(["--config", cfg, "session", "export", parsed1.sessionId], {
         cwd: dir,
       });
-      expect(sessExport.stdout).toContain(`# cliai Session \`${parsed1.sessionId}\``);
+      expect(sessExport.stdout).toContain(`# ishai Session \`${parsed1.sessionId}\``);
 
       const compacted = await runCli(
         ["--config", cfg, "compact", "--session", parsed1.sessionId, "--json"],
@@ -541,16 +541,16 @@ describe("@cliai/cli integration", () => {
       expect(catAttach.stdout).toBe("attached:text,image,file");
 
       const bashComp = await runCli(["completion", "bash"], { cwd: dir });
-      expect(bashComp.stdout).toContain("complete -F _cliai_completions cliai");
+      expect(bashComp.stdout).toContain("complete -F _ishai_completions ishai");
       const zshComp = await runCli(["completion", "zsh"], { cwd: dir });
-      expect(zshComp.stdout).toContain("#compdef cliai");
+      expect(zshComp.stdout).toContain("#compdef ishai");
       const pwshComp = await runCli(["completion", "pwsh"], { cwd: dir });
       expect(pwshComp.stdout).toContain("Register-ArgumentCompleter");
       await expect(runCli(["completion", "fish"], { cwd: dir })).rejects.toThrow(/Unsupported shell/);
 
       await runCli(["--config", cfg, "session", "delete", parsed1.sessionId], { cwd: dir });
 
-      // Test pause-mode pending question + `cliai answer --decide`
+      // Test pause-mode pending question + `ishai answer --decide`
       await runCli(
         ["--config", cfg, "config", "set", "ui.nonInteractiveQuestionMode", "pause"],
         { cwd: dir },
@@ -655,7 +655,7 @@ describe("@cliai/cli integration", () => {
         runCli(["--config", cfg, "mcp", "call", "missing", "t"], { cwd: dir }),
       ).rejects.toThrow(/not configured/);
 
-      // Test live `cliai mcp tools` and `cliai mcp call` against a local HTTP MCP server
+      // Test live `ishai mcp tools` and `ishai mcp call` against a local HTTP MCP server
       const mcpSrv = createServer((req, res) => {
         const chunks: Buffer[] = [];
         req.on("data", (c: Buffer) => chunks.push(c));

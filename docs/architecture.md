@@ -7,7 +7,7 @@
 1. **Curl for AI Agents**: Every command is a small, predictable, pipe-friendly Unix tool. Text streams cleanly to `stdout`; progress, tool calls, and session IDs go to `stderr`.
 2. **Zero Hidden State**: All configuration, provider settings, plugin toggles, session transcripts, branch trees, and steering queues live inside a single [`hconfig`](https://github.com/benchalmers/hconfig) directory (overridable via `--config <dir>`). No external database or mandatory background daemon.
 3. **Thin Core + Everything-is-a-Plugin**: Core functionality (providers, tools, prompt assembly, formatters, question UI, skills, MCP/WebMCP, and CLI subcommands) registers through [`plugish`](https://github.com/benchalmers/plugish) hooks so user plugins can extend or override almost any behavior.
-4. **Composable Primitives**: Features used internally by `cliai agent` (such as skill prompt generation, `AGENTS.md` discovery, template rendering, and output formatting) are also exposed as standalone CLI subcommands.
+4. **Composable Primitives**: Features used internally by `ishai agent` (such as skill prompt generation, `AGENTS.md` discovery, template rendering, and output formatting) are also exposed as standalone CLI subcommands.
 
 ## Tech Stack & Engineering Standards
 
@@ -23,7 +23,7 @@
 
 ```mermaid
 flowchart TD
-    CLI["cliai CLI (Commander.js)"] --> Kernel["@cliai/core Kernel (Effect.js + plugish)"]
+    CLI["ishai CLI (Commander.js)"] --> Kernel["@ishai/core Kernel (Effect.js + plugish)"]
     Kernel --> Config["hconfig Hierarchy + State Dir"]
     Kernel --> Providers["Provider Registry (Vercel AI SDK)"]
     Kernel --> Sessions["Session Tree Store (JSONL + subid DAG)"]
@@ -39,19 +39,19 @@ flowchart TD
 All source code lives under `packages/`:
 
 ```text
-cliai/
+ishai/
 ├── docs/                         # OpenWiki documentation
 ├── packages/
-│   ├── core/                     # @cliai/core: Effect services, plugish kernel, schemas, agent loop
-│   ├── config/                   # @cliai/config: hconfig integration, schema defaults, secret handling
-│   ├── session/                  # @cliai/session: sessionid/subid DAG store, JSONL logs, steering queue
-│   ├── providers/                # @cliai/providers: Vercel AI SDK registry & provider adapters
-│   ├── tools/                    # @cliai/tools: built-in tools (read, write, edit, bash, cliai, ask_question) + policy
-│   ├── prompts/                  # @cliai/prompts: template engine, AGENTS.md discovery, skills loader/runner
-│   ├── ui/                       # @cliai/ui: terminal question TUI (/dev/tty) & cliai format renderer
-│   ├── cli/                      # @cliai/cli: Commander.js entry point & built-in command plugins
-│   ├── plugin-mcp/               # (Phase 2) @cliai/plugin-mcp: stdio & Streamable HTTP/SSE MCP client
-│   └── plugin-webmcp/            # (Phase 2) @cliai/plugin-webmcp: webmcp.dev browser bridge
+│   ├── core/                     # @ishai/core: Effect services, plugish kernel, schemas, agent loop
+│   ├── config/                   # @ishai/config: hconfig integration, schema defaults, secret handling
+│   ├── session/                  # @ishai/session: sessionid/subid DAG store, JSONL logs, steering queue
+│   ├── providers/                # @ishai/providers: Vercel AI SDK registry & provider adapters
+│   ├── tools/                    # @ishai/tools: built-in tools (read, write, edit, bash, ishai, ask_question) + policy
+│   ├── prompts/                  # @ishai/prompts: template engine, AGENTS.md discovery, skills loader/runner
+│   ├── ui/                       # @ishai/ui: terminal question TUI (/dev/tty) & ishai format renderer
+│   ├── cli/                      # @ishai/cli: Commander.js entry point & built-in command plugins
+│   ├── plugin-mcp/               # (Phase 2) @ishai/plugin-mcp: stdio & Streamable HTTP/SSE MCP client
+│   └── plugin-webmcp/            # (Phase 2) @ishai/plugin-webmcp: webmcp.dev browser bridge
 ├── cliaispec.md                  # Original design notes
 ├── package.json
 ├── pnpm-workspace.yaml
@@ -60,10 +60,10 @@ cliai/
 
 ### Package Dependency Direction
 
-- `@cliai/core` defines shared domain types, Zod schemas, `plugish` hook contracts, and the agent loop orchestration.
-- `@cliai/config`, `@cliai/session`, `@cliai/providers`, `@cliai/tools`, `@cliai/prompts`, and `@cliai/ui` implement core capabilities as composable modules / built-in plugins against `@cliai/core` contracts.
-- `@cliai/cli` wires the default plugin set, loads user plugins from `hconfig`, and dispatches CLI commands.
-- Phase 2 packages (`@cliai/plugin-mcp`, `@cliai/plugin-webmcp`, etc.) depend only on `@cliai/core` plugin APIs.
+- `@ishai/core` defines shared domain types, Zod schemas, `plugish` hook contracts, and the agent loop orchestration.
+- `@ishai/config`, `@ishai/session`, `@ishai/providers`, `@ishai/tools`, `@ishai/prompts`, and `@ishai/ui` implement core capabilities as composable modules / built-in plugins against `@ishai/core` contracts.
+- `@ishai/cli` wires the default plugin set, loads user plugins from `hconfig`, and dispatches CLI commands.
+- Phase 2 packages (`@ishai/plugin-mcp`, `@ishai/plugin-webmcp`, etc.) depend only on `@ishai/core` plugin APIs.
 
 ## Related Pages
 

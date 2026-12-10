@@ -9,7 +9,7 @@ import {
   streamCatCompletion,
 } from "./index.js";
 
-describe("@cliai/providers", () => {
+describe("@ishai/providers", () => {
   it("resolves provider and model from CLI overrides, config defaults, or provider defaults", () => {
     const config = {
       defaultProvider: "bifrost",

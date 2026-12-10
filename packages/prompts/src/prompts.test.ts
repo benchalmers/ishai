@@ -11,9 +11,9 @@ import {
 } from "./index.js";
 
 const makeTempDir = async (): Promise<string> =>
-  mkdtemp(join(tmpdir(), "cliai-prompts-test-"));
+  mkdtemp(join(tmpdir(), "ishai-prompts-test-"));
 
-describe("@cliai/prompts", () => {
+describe("@ishai/prompts", () => {
   it("discovers hierarchical AGENTS.md files from home and parent directories down to cwd", async () => {
     const dir = await makeTempDir();
     try {

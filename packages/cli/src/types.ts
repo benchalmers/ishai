@@ -1,5 +1,5 @@
-import type { LanguageModelV1, LlmInvokerOptions } from "@cliai/providers";
-import type { LlmInvokeFn, MessageAttachment } from "@cliai/core";
+import type { LanguageModelV1, LlmInvokerOptions } from "@ishai/providers";
+import type { LlmInvokeFn, MessageAttachment } from "@ishai/core";
 
 export interface GlobalCliOptions {
   readonly config?: string;

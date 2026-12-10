@@ -9,7 +9,7 @@ import {
   renderQuestionPromptText,
 } from "./index.js";
 
-describe("@cliai/ui", () => {
+describe("@ishai/ui", () => {
   it("renders multiple-choice question prompt with a built-in Let agent decide option", () => {
     const rendered = renderQuestionPromptText({
       question: "Choose a database?",
@@ -47,7 +47,7 @@ describe("@cliai/ui", () => {
     });
   });
 
-  it("formats JSONL agent events and plain text cleanly for `cliai format`", () => {
+  it("formats JSONL agent events and plain text cleanly for `ishai format`", () => {
     const toolFormatted = formatAgentEvent({
       type: "tool-call",
       id: "1",

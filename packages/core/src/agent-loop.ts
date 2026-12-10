@@ -2,7 +2,7 @@ import { CORE_MESSAGES } from "./messages.js";
 import type {
   AgentEvent,
   ChatMessage,
-  CliaiRegistry,
+  IshaiRegistry,
   LlmInvokeFn,
   MessageAttachment,
   SteeringEntry,
@@ -19,7 +19,7 @@ export interface AgentLoopParams {
   readonly history: readonly ChatMessage[];
   readonly userInput: string;
   readonly attachments?: readonly MessageAttachment[];
-  readonly registry: CliaiRegistry;
+  readonly registry: IshaiRegistry;
   readonly cwd: string;
   readonly configDir?: string;
   readonly maxSteps?: number;
@@ -99,7 +99,7 @@ const executeSingleTool = async (
 const applySteering = async (
   entries: readonly SteeringEntry[],
   messages: readonly ChatMessage[],
-  registry: CliaiRegistry,
+  registry: IshaiRegistry,
   onEvent: (event: AgentEvent) => void,
 ): Promise<readonly ChatMessage[]> => {
   if (entries.length === 0) return messages;

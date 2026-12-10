@@ -1,5 +1,5 @@
 import type { Command } from "commander";
-import { createConfigArea, loadConfig, saveConfig } from "@cliai/config";
+import { createConfigArea, loadConfig, saveConfig } from "@ishai/config";
 import { CLI_MESSAGES } from "../messages.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { McpServerConfig } from "@cliai/config";
-import type { CliaiPlugin } from "@cliai/core";
+import type { McpServerConfig } from "@ishai/config";
+import type { IshaiPlugin } from "@ishai/core";
 import { createHttpMcpClient } from "./http-client.js";
 import { createStdioMcpClient } from "./stdio-client.js";
 import type { McpClient } from "./types.js";
@@ -26,8 +26,8 @@ export const connectMcpServer = async (
 
 export const createMcpPlugin = (options: {
   readonly servers: Readonly<Record<string, McpServerConfig>>;
-}): CliaiPlugin => ({
-  id: "@cliai/plugin-mcp",
+}): IshaiPlugin => ({
+  id: "@ishai/plugin-mcp",
   version: "0.1.0",
   activate: async ({ services }) => {
     const enabledEntries = Object.entries(options.servers).filter(

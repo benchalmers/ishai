@@ -17,13 +17,13 @@ import {
 } from "./index.js";
 
 const makeTempDir = async (): Promise<string> =>
-  mkdtemp(join(tmpdir(), "cliai-config-test-"));
+  mkdtemp(join(tmpdir(), "ishai-config-test-"));
 
-describe("@cliai/config", () => {
+describe("@ishai/config", () => {
   it("returns default config when no config file exists yet", async () => {
     const dir = await makeTempDir();
     try {
-      const area = await createConfigArea({ configDir: join(dir, ".cliai") });
+      const area = await createConfigArea({ configDir: join(dir, ".ishai") });
       const config = await loadConfig(area);
       expect(config.tools.defaultPolicy).toBe("ask");
       expect(config.tools.policy.read).toBe("allow");
@@ -38,7 +38,7 @@ describe("@cliai/config", () => {
   it("persists and reloads config via hconfig in the config area", async () => {
     const dir = await makeTempDir();
     try {
-      const area = await createConfigArea({ configDir: join(dir, ".cliai") });
+      const area = await createConfigArea({ configDir: join(dir, ".ishai") });
       const updated = setConfigValue(DEFAULT_CONFIG, "defaultProvider", "bifrost");
       const withModel = setConfigValue(updated, "defaultModel", "gpt-4o");
       await saveConfig(area, withModel);
@@ -46,7 +46,7 @@ describe("@cliai/config", () => {
       const reloaded = await loadConfig(area);
       expect(reloaded.defaultProvider).toBe("bifrost");
       expect(reloaded.defaultModel).toBe("gpt-4o");
-      expect(area.stateDir).toBe(join(dir, ".cliai", ".cliai", "state"));
+      expect(area.stateDir).toBe(join(dir, ".ishai", ".ishai", "state"));
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -66,7 +66,7 @@ describe("@cliai/config", () => {
   it("stores and resolves secrets from env: references, secret: references, and literals", async () => {
     const dir = await makeTempDir();
     try {
-      const area = await createConfigArea({ configDir: join(dir, ".cliai") });
+      const area = await createConfigArea({ configDir: join(dir, ".ishai") });
       await saveSecret(area, "bifrost", "sk-secret-123");
       const secrets = await loadSecrets(area);
 
@@ -85,7 +85,7 @@ describe("@cliai/config", () => {
       ).toBe("sk-secret-123");
       expect(resolveSecret("raw-key", { env: {}, secrets })).toBe("raw-key");
 
-      const info = await stat(join(dir, ".cliai", ".cliai", "secrets.json"));
+      const info = await stat(join(dir, ".ishai", ".ishai", "secrets.json"));
       expect(info.isFile()).toBe(true);
 
       const afterDelete = await deleteSecret(area, "bifrost");
@@ -99,12 +99,12 @@ describe("@cliai/config", () => {
   it("inherits settings from parent hconfig levels when using a child scope", async () => {
     const dir = await makeTempDir();
     try {
-      const rootArea = await createConfigArea({ configDir: join(dir, ".cliai") });
+      const rootArea = await createConfigArea({ configDir: join(dir, ".ishai") });
       const rootConfig = setConfigValue(DEFAULT_CONFIG, "defaultProvider", "bifrost");
       await saveConfig(rootArea, rootConfig);
 
       const childArea = await createConfigArea({
-        configDir: join(dir, ".cliai", "work"),
+        configDir: join(dir, ".ishai", "work"),
       });
       const inherited = await loadConfig(childArea);
       expect(inherited.defaultProvider).toBe("bifrost");
@@ -113,7 +113,7 @@ describe("@cliai/config", () => {
     }
   });
 
-  it("uses HCONFIG_DIR natively and falls back to ~/.hconfig instead of ~/.cliai/.cliai", async () => {
+  it("uses HCONFIG_DIR natively and falls back to ~/.hconfig instead of ~/.ishai/.ishai", async () => {
     const dir = await makeTempDir();
     try {
       const hconfigScope = join(dir, ".hconfig", "work");
@@ -123,10 +123,10 @@ describe("@cliai/config", () => {
       });
       expect(envArea.currentDir).toBe(hconfigScope);
       expect(envArea.rootDir).toBe(join(dir, ".hconfig"));
-      expect(envArea.stateDir).toBe(join(hconfigScope, ".cliai", "state"));
+      expect(envArea.stateDir).toBe(join(hconfigScope, ".ishai", "state"));
 
       await saveConfig(envArea, setConfigValue(DEFAULT_CONFIG, "defaultModel", "gpt-4o"));
-      const cfgFile = await stat(join(hconfigScope, ".cliai", "config.json"));
+      const cfgFile = await stat(join(hconfigScope, ".ishai", "config.json"));
       expect(cfgFile.isFile()).toBe(true);
 
       const fallbackArea = await createConfigArea({
@@ -134,9 +134,9 @@ describe("@cliai/config", () => {
         env: {},
       });
       expect(fallbackArea.currentDir).toBe(join(dir, ".hconfig", ".root"));
-      expect(fallbackArea.stateDir).toBe(join(dir, ".hconfig", ".root", ".cliai", "state"));
-      const cliaiDir = await stat(join(dir, ".hconfig", ".root", ".cliai"));
-      expect(cliaiDir.isDirectory()).toBe(true);
+      expect(fallbackArea.stateDir).toBe(join(dir, ".hconfig", ".root", ".ishai", "state"));
+      const ishaiDir = await stat(join(dir, ".hconfig", ".root", ".ishai"));
+      expect(ishaiDir.isDirectory()).toBe(true);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

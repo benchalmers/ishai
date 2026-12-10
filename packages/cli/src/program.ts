@@ -18,7 +18,7 @@ export const createCliProgram = (deps: CliRuntimeDeps): Command => {
   const program = new Command();
 
   program
-    .name("cliai")
+    .name("ishai")
     .description(CLI_MESSAGES.appDescription)
     .version("0.1.0")
     .option("--config <dir>", "Use an ad-hoc hconfig directory")
@@ -27,7 +27,7 @@ export const createCliProgram = (deps: CliRuntimeDeps): Command => {
     .option("-q, --quiet", "Suppress diagnostic output on stderr")
     .option("-v, --verbose", "Verbose diagnostic output on stderr")
     .option("-d, --debug", "Emit timestamped debug logs on stderr")
-    .option("-f, --format", "Format output on stdout (equivalent to piping through cliai format)")
+    .option("-f, --format", "Format output on stdout (equivalent to piping through ishai format)")
     .option("--yolo", "Allow all tool calls without permission prompts (bypasses workspace sandbox)")
     .option("--json", "Emit JSON output on stdout")
     .option("--jsonl", "Emit JSONL event stream on stdout");

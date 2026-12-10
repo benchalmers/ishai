@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline/promises";
-import type { QuestionAnswer, QuestionPrompt, QuestionUiHandler } from "@cliai/core";
+import type { QuestionAnswer, QuestionPrompt, QuestionUiHandler } from "@ishai/core";
 import { UI_MESSAGES } from "./messages.js";
 
 export const renderQuestionPromptText = (prompt: QuestionPrompt): string => {

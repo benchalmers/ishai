@@ -13,9 +13,9 @@ import {
 } from "./index.js";
 
 const makeTempDir = async (): Promise<string> =>
-  mkdtemp(join(tmpdir(), "cliai-tools-test-"));
+  mkdtemp(join(tmpdir(), "ishai-tools-test-"));
 
-describe("@cliai/tools", () => {
+describe("@ishai/tools", () => {
   it("evaluates tool permission policy for default, --auto, and --readonly modes", () => {
     const policyConfig = {
       defaultPolicy: "ask" as const,
@@ -42,7 +42,7 @@ describe("@cliai/tools", () => {
   });
 
   it("allows workspace-scoped write/edit/bash and general web access, while requiring permission for outside-pwd paths and ssh", () => {
-    const cwd = join(tmpdir(), "cliai-workspace-sandbox");
+    const cwd = join(tmpdir(), "ishai-workspace-sandbox");
     const sandboxConfig = {
       defaultPolicy: "ask" as const,
       workspaceSandbox: true,
@@ -125,7 +125,7 @@ describe("@cliai/tools", () => {
           choice: null,
           customText: `auto-decided:${prompt.question}`,
         }),
-        runCliai: async (args) => ({ stdout: `ran:${args.join(" ")}`, stderr: "", exitCode: 0 }),
+        runIshai: async (args) => ({ stdout: `ran:${args.join(" ")}`, stderr: "", exitCode: 0 }),
       });
 
       const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
@@ -136,16 +136,16 @@ describe("@cliai/tools", () => {
       expect(readOut).toContain("hello world");
 
       await byName.edit!.execute(
-        { path: "sample.txt", target: "world", replacement: "cliai" },
+        { path: "sample.txt", target: "world", replacement: "ishai" },
         ctx,
       );
-      expect(await readFile(join(dir, "sample.txt"), "utf8")).toBe("hello cliai\nline two");
+      expect(await readFile(join(dir, "sample.txt"), "utf8")).toBe("hello ishai\nline two");
 
       const bashOut = await byName.bash!.execute({ command: "node -e \"console.log('ok')\"" }, ctx);
       expect(bashOut).toContain("ok");
 
-      const cliaiOut = await byName.cliai!.execute({ args: ["cat", "hi"] }, ctx);
-      expect(cliaiOut).toContain("ran:cat hi");
+      const ishaiOut = await byName.ishai!.execute({ args: ["cat", "hi"] }, ctx);
+      expect(ishaiOut).toContain("ran:cat hi");
 
       const qOut = await byName.ask_question!.execute(
         { question: "Pick one", options: ["A", "B"] },
@@ -163,12 +163,12 @@ describe("@cliai/tools", () => {
 
       // glob & grep tools
       await mkdir(join(dir, "src"), { recursive: true });
-      await writeFile(join(dir, "src", "app.ts"), "export const greet = () => 'hello cliai';\n");
+      await writeFile(join(dir, "src", "app.ts"), "export const greet = () => 'hello ishai';\n");
       const globOut = await byName.glob!.execute({ pattern: "**/*.ts" }, ctx);
       expect(globOut).toBe("src/app.ts");
 
       const grepOut = await byName.grep!.execute(
-        { pattern: "hello cliai", include: "**/*.ts" },
+        { pattern: "hello ishai", include: "**/*.ts" },
         ctx,
       );
       expect(grepOut).toContain("src/app.ts:1:");

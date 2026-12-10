@@ -44,7 +44,7 @@ export const generateCompletionScript = (shell: "bash" | "zsh" | "pwsh"): string
 
   if (shell === "bash") {
     return [
-      "_cliai_completions() {",
+      "_ishai_completions() {",
       '  local cur="${COMP_WORDS[COMP_CWORD]}"',
       '  if [[ "${cur}" == -* ]]; then',
       `    COMPREPLY=( $(compgen -W "${flags}" -- "\${cur}") )`,
@@ -52,27 +52,27 @@ export const generateCompletionScript = (shell: "bash" | "zsh" | "pwsh"): string
       `    COMPREPLY=( $(compgen -W "${cmds}" -- "\${cur}") )`,
       "  fi",
       "}",
-      "complete -F _cliai_completions cliai",
+      "complete -F _ishai_completions ishai",
       "",
     ].join("\n");
   }
 
   if (shell === "zsh") {
     return [
-      "#compdef cliai",
-      "_cliai() {",
+      "#compdef ishai",
+      "_ishai() {",
       `  local -a commands=(${SUBCOMMANDS.map((c) => `'${c}'`).join(" ")})`,
       `  local -a flags=(${GLOBAL_FLAGS.map((f) => `'${f}'`).join(" ")})`,
       '  _describe "command" commands',
       '  _describe "option" flags',
       "}",
-      "compdef _cliai cliai",
+      "compdef _ishai ishai",
       "",
     ].join("\n");
   }
 
   return [
-    "Register-ArgumentCompleter -Native -CommandName cliai -ScriptBlock {",
+    "Register-ArgumentCompleter -Native -CommandName ishai -ScriptBlock {",
     "  param($wordToComplete, $commandAst, $cursorPosition)",
     `  $items = @(${[...SUBCOMMANDS, ...GLOBAL_FLAGS].map((x) => `'${x}'`).join(", ")})`,
     '  $items | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {',

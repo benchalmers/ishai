@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createCliaiKernel, type ToolDefinition } from "@cliai/core";
+import { createIshaiKernel, type ToolDefinition } from "@ishai/core";
 import {
   createCodemodePlugin,
   executeCodemode,
@@ -25,7 +25,7 @@ const makeSampleTools = (): readonly ToolDefinition[] => [
   } as unknown as ToolDefinition,
 ];
 
-describe("@cliai/codemode", () => {
+describe("@ishai/codemode", () => {
   it("validates JavaScript syntax with acorn and blocks forbidden sandbox-escape constructs", () => {
     expect(() => validateCodemodeAst("const x = await tools.read({ path: 'a.txt' }); return x;")).not.toThrow();
     expect(() => validateCodemodeAst("const x = (")).toThrow(/Syntax error/);
@@ -74,7 +74,7 @@ describe("@cliai/codemode", () => {
     expect(promptText).toContain("tools.read");
     expect(promptText).toContain("tools.bash");
 
-    const kernel = createCliaiKernel({ cwd: process.cwd() });
+    const kernel = createIshaiKernel({ cwd: process.cwd() });
     kernel.register({
       id: "base-tools",
       activate: ({ services }) => {

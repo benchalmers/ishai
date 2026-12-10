@@ -4,12 +4,12 @@ import {
   loadConfig,
   loadSecrets,
   resolveSecret,
-} from "@cliai/config";
+} from "@ishai/config";
 import {
   createProviderRegistry,
   resolveProviderAndModel,
   streamCatCompletion,
-} from "@cliai/providers";
+} from "@ishai/providers";
 import {
   compactSession,
   createSessionStore,
@@ -20,7 +20,7 @@ import {
   getSessionMeta,
   listNodes,
   listSessions,
-} from "@cliai/session";
+} from "@ishai/session";
 import { CLI_MESSAGES } from "../messages.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 

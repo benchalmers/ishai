@@ -1,12 +1,12 @@
 import { z } from "zod";
-import type { CliaiPlugin } from "@cliai/core";
+import type { IshaiPlugin } from "@ishai/core";
 import { createWebMcpClient, type WebMcpClient } from "./client.js";
 
 export const createWebMcpPlugin = (options: {
   readonly cdpUrl?: string;
   readonly client?: WebMcpClient;
-}): CliaiPlugin => ({
-  id: "@cliai/plugin-webmcp",
+}): IshaiPlugin => ({
+  id: "@ishai/plugin-webmcp",
   version: "0.1.0",
   activate: async ({ services }) => {
     const client =

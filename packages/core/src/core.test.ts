@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
-  createCliaiKernel,
+  createIshaiKernel,
   createRegistry,
   runAgentLoop,
   type AgentEvent,
-  type CliaiPlugin,
+  type IshaiPlugin,
   type LlmTurnResult,
   type ToolDefinition,
 } from "./index.js";
 
-describe("@cliai/core kernel & plugish integration", () => {
+describe("@ishai/core kernel & plugish integration", () => {
   it("registers and allows later plugins to override tools and UI handlers", async () => {
-    const kernel = createCliaiKernel({ cwd: process.cwd() });
+    const kernel = createIshaiKernel({ cwd: process.cwd() });
 
     const baseTool: ToolDefinition = {
       name: "echo",
@@ -30,7 +30,7 @@ describe("@cliai/core kernel & plugish integration", () => {
       execute: async ({ text }) => `override:${text}`,
     };
 
-    const basePlugin: CliaiPlugin = {
+    const basePlugin: IshaiPlugin = {
       id: "builtin-base",
       version: "0.1.0",
       activate: ({ services }) => {
@@ -38,7 +38,7 @@ describe("@cliai/core kernel & plugish integration", () => {
       },
     };
 
-    const userPlugin: CliaiPlugin = {
+    const userPlugin: IshaiPlugin = {
       id: "user-override",
       version: "0.1.0",
       dependencies: ["builtin-base"],
@@ -193,8 +193,8 @@ describe("@cliai/core kernel & plugish integration", () => {
     registry.registerFormatter("plain", (e) => e.type);
     expect(registry.getFormatter("plain")?.({ type: "done", sessionId: "s", text: "" })).toBe("done");
 
-    registry.registerPromptVariable("project", () => "cliai");
-    expect(await registry.listPromptVariables().project?.({ cwd: "." })).toBe("cliai");
+    registry.registerPromptVariable("project", () => "ishai");
+    expect(await registry.listPromptVariables().project?.({ cwd: "." })).toBe("ishai");
 
     registry.registerCommand(() => undefined);
     expect(registry.listCommandRegistrars()).toHaveLength(1);

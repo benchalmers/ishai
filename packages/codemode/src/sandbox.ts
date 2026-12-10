@@ -1,5 +1,5 @@
 import vm from "node:vm";
-import { CORE_MESSAGES, type ToolDefinition } from "@cliai/core";
+import { CORE_MESSAGES, type ToolDefinition } from "@ishai/core";
 import { CODEMODE_MESSAGES } from "./messages.js";
 import { validateCodemodeAst } from "./validate.js";
 

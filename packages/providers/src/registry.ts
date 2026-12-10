@@ -3,7 +3,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { streamText, tool as aiTool, type CoreMessage, type LanguageModelV1, type UserContent } from "ai";
-import type { ProviderConfig, ProviderType } from "@cliai/config";
+import type { ProviderConfig, ProviderType } from "@ishai/config";
 import type {
   ChatMessage,
   LlmInvokeFn,
@@ -11,7 +11,7 @@ import type {
   TokenUsage,
   ToolCallRecord,
   ToolDefinition,
-} from "@cliai/core";
+} from "@ishai/core";
 
 export type ProviderAdapterFactory = (
   config: ProviderConfig,
@@ -38,14 +38,14 @@ export const resolveProviderAndModel = (
   const providerName = overrides.provider ?? config.defaultProvider;
   if (!providerName) {
     throw new Error(
-      "No provider specified. Pass --provider <name> or set a default with `cliai provider default <name>`.",
+      "No provider specified. Pass --provider <name> or set a default with `ishai provider default <name>`.",
     );
   }
 
   const providerConfig = config.providers[providerName];
   if (!providerConfig) {
     throw new Error(
-      `Provider "${providerName}" is not configured. Add it with \`cliai provider add ${providerName}\`.`,
+      `Provider "${providerName}" is not configured. Add it with \`ishai provider add ${providerName}\`.`,
     );
   }
 

@@ -1,5 +1,5 @@
 import type {
-  CliaiRegistry,
+  IshaiRegistry,
   FormatterFn,
   HookEventName,
   HookHandler,
@@ -8,7 +8,7 @@ import type {
   ToolDefinition,
 } from "./types.js";
 
-export const createRegistry = (): CliaiRegistry => {
+export const createRegistry = (): IshaiRegistry => {
   const tools = new Map<string, ToolDefinition>();
   const hooks = new Map<HookEventName, readonly HookHandler[]>();
   const formatters = new Map<string, FormatterFn>();

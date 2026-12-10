@@ -1,11 +1,11 @@
 import { createPluginManager } from "plugish";
 import { createRegistry } from "./registry.js";
-import type { CliaiPlugin, CliaiRegistry } from "./types.js";
+import type { IshaiPlugin, IshaiRegistry } from "./types.js";
 
-export interface CliaiKernel {
-  readonly registry: CliaiRegistry;
+export interface IshaiKernel {
+  readonly registry: IshaiRegistry;
   readonly register: (
-    plugin: CliaiPlugin,
+    plugin: IshaiPlugin,
     options?: { readonly options?: Readonly<Record<string, unknown>> },
   ) => void;
   readonly load: (
@@ -16,9 +16,9 @@ export interface CliaiKernel {
   readonly stop: () => Promise<void>;
 }
 
-export const createCliaiKernel = (options: {
+export const createIshaiKernel = (options: {
   readonly cwd: string;
-}): CliaiKernel => {
+}): IshaiKernel => {
   const registry = createRegistry();
   const manager = createPluginManager({
     services: { registry },

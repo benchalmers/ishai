@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ChatMessage, TokenUsage, ToolCallRecord, ToolResultRecord } from "@cliai/core";
+import type { ChatMessage, TokenUsage, ToolCallRecord, ToolResultRecord } from "@ishai/core";
 import {
   LastSessionPointerSchema,
   SessionMetaSchema,
@@ -270,7 +270,7 @@ export const exportSessionMarkdown = (
   nodes: readonly SessionNode[],
 ): string => {
   const header = [
-    `# cliai Session \`${meta.sessionId}\``,
+    `# ishai Session \`${meta.sessionId}\``,
     "",
     `- Created: ${meta.createdAt}`,
     `- Updated: ${meta.updatedAt}`,

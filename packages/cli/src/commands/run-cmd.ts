@@ -8,13 +8,13 @@ import {
   loadConfig,
   loadSecrets,
   resolveSecret,
-} from "@cliai/config";
+} from "@ishai/config";
 import {
-  createCliaiKernel,
+  createIshaiKernel,
   runAgentLoop,
   type AgentEvent,
-  type CliaiPlugin,
-} from "@cliai/core";
+  type IshaiPlugin,
+} from "@ishai/core";
 import {
   buildEnvSummary,
   discoverAgentsMd,
@@ -22,13 +22,13 @@ import {
   formatAgentsMd,
   generateSkillsPrompt,
   renderSystemPrompt,
-} from "@cliai/prompts";
+} from "@ishai/prompts";
 import {
   createLlmInvoker,
   createProviderRegistry,
   resolveProviderAndModel,
   streamCatCompletion,
-} from "@cliai/providers";
+} from "@ishai/providers";
 import {
   appendNode,
   clearAbortSignal,
@@ -43,18 +43,18 @@ import {
   hasAbortSignal,
   nodesToChatMessages,
   setPendingQuestion,
-} from "@cliai/session";
-import { createBuiltinTools, evaluateToolPolicy } from "@cliai/tools";
-import { createCodemodePlugin } from "@cliai/codemode";
-import { createMcpPlugin } from "@cliai/plugin-mcp";
-import { createSubagentManager, createSubagentsPlugin } from "@cliai/subagents";
-import { startWebUiServer, type WebUiServer } from "@cliai/plugin-webui";
+} from "@ishai/session";
+import { createBuiltinTools, evaluateToolPolicy } from "@ishai/tools";
+import { createCodemodePlugin } from "@ishai/codemode";
+import { createMcpPlugin } from "@ishai/plugin-mcp";
+import { createSubagentManager, createSubagentsPlugin } from "@ishai/subagents";
+import { startWebUiServer, type WebUiServer } from "@ishai/plugin-webui";
 import {
   createTerminalQuestionUi,
   formatAgentEvent,
   formatStreamChunk,
   promptToolApproval,
-} from "@cliai/ui";
+} from "@ishai/ui";
 import { loadAttachments } from "../attachments.js";
 import { createDebugLogger } from "../debug.js";
 import { resolveTextInput } from "../io.js";
@@ -89,7 +89,7 @@ export const registerRunCommands = (
     .option("--attach <file>", "Attach a file (image, PDF, or text); repeatable", collectOption, [])
     .option("--timeout <ms>", "Request timeout in milliseconds")
     .option("--retries <n>", "Retry count on transient 429/5xx errors")
-    .option("-f, --format", "Format output (equivalent to piping through cliai format)")
+    .option("-f, --format", "Format output (equivalent to piping through ishai format)")
     .option("--json", "Emit JSON output")
     .action(
       async (
@@ -216,7 +216,7 @@ export const registerRunCommands = (
     .option("--max-steps <n>", "Maximum agent loop steps")
     .option("--timeout <ms>", "Per-request LLM timeout in milliseconds")
     .option("--retries <n>", "Retry count on transient 429/5xx errors")
-    .option("-f, --format", "Format output (equivalent to piping through cliai format)")
+    .option("-f, --format", "Format output (equivalent to piping through ishai format)")
     .option("--json", "Emit final JSON result")
     .option("--jsonl", "Emit JSONL event stream")
     .action(
@@ -306,7 +306,7 @@ export const registerRunCommands = (
           apiKey,
         );
 
-        const kernel = createCliaiKernel({ cwd: deps.cwd });
+        const kernel = createIshaiKernel({ cwd: deps.cwd });
 
         const nonInteractive = Boolean(opts.autonomous || !deps.isTTY);
         const defaultQuestionUi = createTerminalQuestionUi({
@@ -315,8 +315,8 @@ export const registerRunCommands = (
           nonInteractive,
         });
 
-        const builtinPlugin: CliaiPlugin = {
-          id: "cliai-builtin",
+        const builtinPlugin: IshaiPlugin = {
+          id: "ishai-builtin",
           version: "0.1.0",
           activate: ({ services }) => {
             services.registry.registerQuestionUi(async (prompt) => {
@@ -336,7 +336,7 @@ export const registerRunCommands = (
                 const handler = services.registry.getQuestionUi() ?? defaultQuestionUi;
                 return handler(prompt);
               },
-              runCliai: async (args, runOpts) => {
+              runIshai: async (args, runOpts) => {
                 try {
                   const { stdout, stderr } = await execFileAsync(
                     process.execPath,
@@ -425,9 +425,9 @@ export const registerRunCommands = (
             sessionStore: store,
           });
           kernel.register({
-            id: "cliai-inline-webui",
+            id: "ishai-inline-webui",
             version: "0.1.0",
-            dependencies: ["cliai-builtin"],
+            dependencies: ["ishai-builtin"],
             activate: ({ services }) => {
               services.registry.registerQuestionUi(inlineWebUi!.askQuestion);
             },

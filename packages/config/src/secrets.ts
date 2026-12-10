@@ -7,10 +7,10 @@ const SecretsSchema = z.record(z.string());
 
 export type SecretsMap = Readonly<Record<string, string>>;
 
-const SECRETS_LOGICAL_PATH = ".cliai/secrets.json";
+const SECRETS_LOGICAL_PATH = ".ishai/secrets.json";
 
 const getSecretsPath = (area: ConfigArea): string =>
-  join(area.currentDir, ".cliai", "secrets.json");
+  join(area.currentDir, ".ishai", "secrets.json");
 
 export const loadSecrets = async (area: ConfigArea): Promise<SecretsMap> => {
   try {

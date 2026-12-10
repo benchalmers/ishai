@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
-import type { MessageAttachment } from "@cliai/core";
+import type { MessageAttachment } from "@ishai/core";
 
 const IMAGE_MIME: Readonly<Record<string, string>> = {
   ".png": "image/png",

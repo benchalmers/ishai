@@ -26,9 +26,9 @@ import {
 } from "./index.js";
 
 const makeTempDir = async (): Promise<string> =>
-  mkdtemp(join(tmpdir(), "cliai-session-test-"));
+  mkdtemp(join(tmpdir(), "ishai-session-test-"));
 
-describe("@cliai/session", () => {
+describe("@ishai/session", () => {
   it("creates sessions, tracks resume-by-default last session, and builds a branching subid tree", async () => {
     const dir = await makeTempDir();
     try {
@@ -185,7 +185,7 @@ describe("@cliai/session", () => {
 
       const currentMeta = (await getSessionMeta(store, sessionId))!;
       const md = exportSessionMarkdown(currentMeta, allRaw);
-      expect(md).toContain(`# cliai Session \`${sessionId}\``);
+      expect(md).toContain(`# ishai Session \`${sessionId}\``);
       expect(md).toContain("after compact");
 
       await deleteSession(store, sessionId);

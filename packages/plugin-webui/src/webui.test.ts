@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createCliaiKernel } from "@cliai/core";
+import { createIshaiKernel } from "@ishai/core";
 import {
   appendNode,
   consumeSteering,
@@ -10,13 +10,13 @@ import {
   createSessionStore,
   getSessionMeta,
   setPendingQuestion,
-} from "@cliai/session";
+} from "@ishai/session";
 import { createWebUiPlugin, startWebUiServer } from "./index.js";
 
 const makeTempDir = async (): Promise<string> =>
-  mkdtemp(join(tmpdir(), "cliai-webui-test-"));
+  mkdtemp(join(tmpdir(), "ishai-webui-test-"));
 
-describe("@cliai/plugin-webui", () => {
+describe("@ishai/plugin-webui", () => {
   it("serves session trees and resolves interactive agent questions over HTTP", async () => {
     const dir = await makeTempDir();
     const store = createSessionStore(dir);
@@ -39,7 +39,7 @@ describe("@cliai/plugin-webui", () => {
       // HTML page
       const htmlRes = await fetch(server.url);
       expect(htmlRes.status).toBe(200);
-      expect(await htmlRes.text()).toContain("cliai Web UI");
+      expect(await htmlRes.text()).toContain("ishai Web UI");
 
       // Sessions list & detail API
       const listRes = await fetch(`${server.url}/api/sessions`);
@@ -124,7 +124,7 @@ describe("@cliai/plugin-webui", () => {
   it("registers as a plugish plugin overriding the default question UI", async () => {
     const dir = await makeTempDir();
     const store = createSessionStore(dir);
-    const kernel = createCliaiKernel({ cwd: dir });
+    const kernel = createIshaiKernel({ cwd: dir });
     kernel.register(
       createWebUiPlugin({
         host: "127.0.0.1",
