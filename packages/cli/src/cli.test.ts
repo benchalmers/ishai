@@ -655,8 +655,10 @@ describe("@ishai/cli integration", () => {
         runCli(["--config", cfg, "mcp", "call", "missing", "t"], { cwd: dir }),
       ).rejects.toThrow(/not configured/);
 
-      // Test live `ishai mcp tools` and `ishai mcp call` against a local HTTP MCP server
+      // Test live `ishai mcp login/tools/call/logout` against a local HTTP MCP server
+      let seenAuthHeader: string | undefined;
       const mcpSrv = createServer((req, res) => {
+        seenAuthHeader = req.headers.authorization;
         const chunks: Buffer[] = [];
         req.on("data", (c: Buffer) => chunks.push(c));
         req.on("end", () => {
@@ -686,9 +688,16 @@ describe("@ishai/cli integration", () => {
           ["--config", cfg, "mcp", "add", "live", "--http", `http://127.0.0.1:${port}/mcp`],
           { cwd: dir },
         );
+        const loginOut = await runCli(
+          ["--config", cfg, "mcp", "login", "live", "--token", "secret-bearer-42"],
+          { cwd: dir },
+        );
+        expect(loginOut.stdout).toContain('Logged in to MCP server "live"');
+
         await runCli(["--config", cfg, "mcp", "remove", "docs"], { cwd: dir });
         const toolsOut = await runCli(["--config", cfg, "mcp", "tools", "live"], { cwd: dir });
         expect(toolsOut.stdout).toContain("live:hello");
+        expect(seenAuthHeader).toBe("Bearer secret-bearer-42");
         const allToolsOut = await runCli(["--config", cfg, "mcp", "tools"], { cwd: dir });
         expect(allToolsOut.stdout).toContain("live:hello");
         const toolsJson = await runCli(["--config", cfg, "mcp", "tools", "live", "--json"], {
@@ -700,6 +709,31 @@ describe("@ishai/cli integration", () => {
           { cwd: dir },
         );
         expect(callOut.stdout.trim()).toBe("hi-from-cli-mcp");
+
+        const logoutOut = await runCli(["--config", cfg, "mcp", "logout", "live"], { cwd: dir });
+        expect(logoutOut.stdout).toContain('Logged out of MCP server "live"');
+
+        // Also test --token-stdin + custom header + --json
+        const stdinLogin = await runCli(
+          ["--config", cfg, "--json", "mcp", "login", "live", "--token-stdin", "--header", "X-Api-Key"],
+          { cwd: dir, stdinText: "stdin-key-77\n" },
+        );
+        expect(JSON.parse(stdinLogin.stdout).authenticated).toBe(true);
+        const logoutJson = await runCli(["--config", cfg, "--json", "mcp", "logout", "live"], {
+          cwd: dir,
+        });
+        expect(JSON.parse(logoutJson.stdout).authenticated).toBe(false);
+
+        await expect(
+          runCli(["--config", cfg, "mcp", "login", "missing", "--token", "x"], { cwd: dir }),
+        ).rejects.toThrow(/not configured/);
+        await runCli(["--config", cfg, "mcp", "add", "std", "--stdio", "node s.js"], { cwd: dir });
+        await expect(
+          runCli(["--config", cfg, "mcp", "login", "std", "--token", "x"], { cwd: dir }),
+        ).rejects.toThrow(/does not support HTTP login/);
+        await expect(
+          runCli(["--config", cfg, "mcp", "logout", "missing"], { cwd: dir }),
+        ).rejects.toThrow(/not configured/);
       } finally {
         await new Promise<void>((resolve) => mcpSrv.close(() => resolve()));
       }

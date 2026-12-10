@@ -5,7 +5,10 @@ import { createIshaiKernel } from "@ishai/core";
 import {
   connectMcpServer,
   createMcpPlugin,
+  generatePkcePair,
   parseSseJsonRpc,
+  resolveMcpHeaders,
+  runOAuthLoginFlow,
 } from "./index.js";
 
 const startMockHttpMcpServer = async (mode: "json" | "sse" = "json") => {
@@ -154,6 +157,129 @@ describe("@ishai/plugin-mcp", () => {
       await client.close();
     } finally {
       await jsonServer.close();
+    }
+  });
+
+  it("supports OAuth 2.1 + PKCE discovery, dynamic registration, token exchange, and header secret resolution", async () => {
+    const pkce = generatePkcePair();
+    expect(pkce.verifier.length).toBeGreaterThan(20);
+    expect(pkce.challenge.length).toBeGreaterThan(20);
+
+    const resolvedHeaders = resolveMcpHeaders(
+      {
+        Authorization: "Bearer secret:mcp:docs:token",
+        "X-Api-Key": "env:MY_MCP_KEY",
+        "X-Static": "plain",
+      },
+      {
+        env: { MY_MCP_KEY: "env-val" },
+        secrets: { "mcp:docs:token": "tok-123" },
+      },
+    );
+    expect(resolvedHeaders).toEqual({
+      Authorization: "Bearer tok-123",
+      "X-Api-Key": "env-val",
+      "X-Static": "plain",
+    });
+
+    // Mock OAuth 2.1 Authorization Server with .well-known discovery + dynamic registration + token endpoint
+    const oauthServer = createServer((req, res) => {
+      const origin = `http://127.0.0.1:${(oauthServer.address() as AddressInfo).port}`;
+      if (req.url === "/.well-known/oauth-protected-resource") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ authorization_servers: [origin] }));
+        return;
+      }
+      if (req.url === "/.well-known/oauth-authorization-server") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            authorization_endpoint: `${origin}/authorize`,
+            token_endpoint: `${origin}/token`,
+            registration_endpoint: `${origin}/register`,
+          }),
+        );
+        return;
+      }
+      if (req.url === "/register" && req.method === "POST") {
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end(JSON.stringify({ client_id: "dyn-client-1" }));
+        return;
+      }
+      if (req.url === "/token" && req.method === "POST") {
+        const chunks: Buffer[] = [];
+        req.on("data", (c: Buffer) => chunks.push(c));
+        req.on("end", () => {
+          const params = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+          expect(params.get("code")).toBe("auth-code-xyz");
+          expect(params.get("client_id")).toBe("dyn-client-1");
+          expect(params.get("code_verifier")).toBeTruthy();
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({
+              access_token: "oauth-access-token-999",
+              token_type: "Bearer",
+              refresh_token: "oauth-refresh-1",
+              expires_in: 3600,
+            }),
+          );
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    await new Promise<void>((resolve) => oauthServer.listen(0, "127.0.0.1", resolve));
+    const { port } = oauthServer.address() as AddressInfo;
+
+    try {
+      const token = await runOAuthLoginFlow({
+        serverUrl: `http://127.0.0.1:${port}/mcp`,
+        scope: "mcp:read",
+        onAuthUrl: async (url) => {
+          const parsed = new URL(url);
+          const redirectUri = parsed.searchParams.get("redirect_uri")!;
+          const state = parsed.searchParams.get("state")!;
+          const cbRes = await fetch(
+            `${redirectUri}?code=auth-code-xyz&state=${encodeURIComponent(state)}`,
+          );
+          expect(cbRes.status).toBe(200);
+        },
+      });
+
+      expect(token.accessToken).toBe("oauth-access-token-999");
+      expect(token.refreshToken).toBe("oauth-refresh-1");
+
+      // Error branches: OAuth callback error & state mismatch & explicit endpoints
+      await expect(
+        runOAuthLoginFlow({
+          serverUrl: `http://127.0.0.1:${port}/mcp`,
+          authUrl: `http://127.0.0.1:${port}/authorize`,
+          tokenUrl: `http://127.0.0.1:${port}/token`,
+          clientId: "explicit-client",
+          onAuthUrl: async (url) => {
+            const redirectUri = new URL(url).searchParams.get("redirect_uri")!;
+            await fetch(`${redirectUri}?error=access_denied`);
+          },
+        }),
+      ).rejects.toThrow(/access_denied/);
+
+      await expect(
+        runOAuthLoginFlow({
+          serverUrl: `http://127.0.0.1:${port}/mcp`,
+          authUrl: `http://127.0.0.1:${port}/authorize`,
+          tokenUrl: `http://127.0.0.1:${port}/token`,
+          onAuthUrl: async (url) => {
+            const redirectUri = new URL(url).searchParams.get("redirect_uri")!;
+            await fetch(`${redirectUri}?code=abc&state=wrong-state`);
+          },
+        }),
+      ).rejects.toThrow(/Invalid OAuth callback state/);
+
+      expect(resolveMcpHeaders(undefined, { env: {}, secrets: {} })).toBeUndefined();
+    } finally {
+      await new Promise<void>((resolve) => oauthServer.close(() => resolve()));
     }
   });
 });

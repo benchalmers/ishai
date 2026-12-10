@@ -161,6 +161,8 @@ ishai skills exec <skill> <script> [args...]  # Run a script provided by a skill
 ```sh
 # Standard MCP plugin (@ishai/plugin-mcp)
 ishai mcp add <name> --stdio "<cmd>" | --http <url>
+ishai mcp login <name> [--token <tok> | --token-stdin | --scope <scope> --no-open]
+ishai mcp logout <name>
 ishai mcp remove <name>
 ishai mcp list
 ishai mcp tools [<server>]

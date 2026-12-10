@@ -1,7 +1,34 @@
 import type { Command } from "commander";
-import { createConfigArea, loadConfig, saveConfig, type McpServerConfig } from "@ishai/config";
-import { connectMcpServer } from "@ishai/plugin-mcp";
+import { spawn } from "node:child_process";
+import {
+  createConfigArea,
+  deleteSecret,
+  loadConfig,
+  loadSecrets,
+  saveConfig,
+  saveSecret,
+  type McpServerConfig,
+} from "@ishai/config";
+import {
+  connectMcpServer,
+  resolveMcpHeaders,
+  runOAuthLoginFlow,
+} from "@ishai/plugin-mcp";
+import { readStreamToString } from "../io.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
+
+const openBrowserUrl = (url: string): void => {
+  const cmd =
+    process.platform === "win32"
+      ? "cmd"
+      : process.platform === "darwin"
+        ? "open"
+        : "xdg-open";
+  const args =
+    process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  const child = spawn(cmd, args, { stdio: "ignore", detached: true });
+  child.unref();
+};
 
 const parseCommandString = (raw: string): { readonly command: string; readonly args: string[] } => {
   const parts = raw.trim().split(/\s+/).filter(Boolean);
@@ -101,6 +128,7 @@ export const registerMcpCommands = (
     .action(async (serverName: string | undefined, opts: { readonly json?: boolean }) => {
       const area = await openArea();
       const config = await loadConfig(area);
+      const secrets = await loadSecrets(area);
       const entries = serverName
         ? [[serverName, config.mcp.servers[serverName]] as const]
         : Object.entries(config.mcp.servers);
@@ -108,7 +136,11 @@ export const registerMcpCommands = (
       const results = await Promise.all(
         entries.map(async ([name, cfg]) => {
           if (!cfg) throw new Error(`MCP server "${name}" is not configured.`);
-          const client = await connectMcpServer(name, cfg);
+          const resolvedCfg: McpServerConfig =
+            cfg.transport === "http"
+              ? { ...cfg, headers: resolveMcpHeaders(cfg.headers, { env: deps.env, secrets }) }
+              : cfg;
+          const client = await connectMcpServer(name, resolvedCfg);
           try {
             const tools = await client.listTools();
             return { server: name, tools };
@@ -135,16 +167,147 @@ export const registerMcpCommands = (
     .action(async (serverName: string, toolName: string, opts: { readonly args: string }) => {
       const area = await openArea();
       const config = await loadConfig(area);
+      const secrets = await loadSecrets(area);
       const cfg = config.mcp.servers[serverName];
       if (!cfg) throw new Error(`MCP server "${serverName}" is not configured.`);
 
+      const resolvedCfg: McpServerConfig =
+        cfg.transport === "http"
+          ? { ...cfg, headers: resolveMcpHeaders(cfg.headers, { env: deps.env, secrets }) }
+          : cfg;
+
       const parsedArgs = JSON.parse(opts.args) as Record<string, unknown>;
-      const client = await connectMcpServer(serverName, cfg);
+      const client = await connectMcpServer(serverName, resolvedCfg);
       try {
         const output = await client.callTool(toolName, parsedArgs);
         deps.stdout.write(`${output}\n`);
       } finally {
         await client.close();
+      }
+    });
+
+  cmd
+    .command("login <name>")
+    .description("Authenticate to a remote HTTP MCP server via OAuth 2.1 (PKCE) or --token")
+    .option("--token <token>", "Store a static Bearer/API token instead of running browser OAuth")
+    .option("--token-stdin", "Read the static token from stdin")
+    .option("--header <name>", "Header name for the token", "Authorization")
+    .option("--client-id <id>", "OAuth client ID (defaults to dynamic registration)")
+    .option("--scope <scope>", "Optional OAuth scope")
+    .option("--auth-url <url>", "Explicit OAuth authorization endpoint")
+    .option("--token-url <url>", "Explicit OAuth token endpoint")
+    .option("--no-open", "Print the OAuth URL without opening the system browser")
+    .action(
+      async (
+        name: string,
+        opts: {
+          readonly token?: string;
+          readonly tokenStdin?: boolean;
+          readonly header: string;
+          readonly clientId?: string;
+          readonly scope?: string;
+          readonly authUrl?: string;
+          readonly tokenUrl?: string;
+          readonly open?: boolean;
+        },
+      ) => {
+        const area = await openArea();
+        const config = await loadConfig(area);
+        const cfg = config.mcp.servers[name];
+        if (!cfg) throw new Error(`MCP server "${name}" is not configured.`);
+        if (cfg.transport !== "http") {
+          throw new Error(`MCP server "${name}" uses stdio transport and does not support HTTP login.`);
+        }
+
+        const secretKey = `mcp:${name}:token`;
+        let accessToken = opts.token;
+        if (!accessToken && opts.tokenStdin) {
+          accessToken = (await readStreamToString(deps.stdin)).trim();
+        }
+
+        if (!accessToken) {
+          const oauthResult = await runOAuthLoginFlow({
+            serverUrl: cfg.url,
+            clientId: opts.clientId,
+            scope: opts.scope,
+            authUrl: opts.authUrl,
+            tokenUrl: opts.tokenUrl,
+            onAuthUrl: (url) => {
+              deps.stderr.write(`Open this URL in your browser to log in to MCP server "${name}":\n${url}\n`);
+              if (opts.open !== false && deps.isTTY) {
+                openBrowserUrl(url);
+              }
+            },
+          });
+          accessToken = oauthResult.accessToken;
+          if (oauthResult.refreshToken) {
+            await saveSecret(area, `mcp:${name}:refresh_token`, oauthResult.refreshToken);
+          }
+        }
+
+        await saveSecret(area, secretKey, accessToken);
+        const headerVal =
+          opts.header.toLowerCase() === "authorization"
+            ? `Bearer secret:${secretKey}`
+            : `secret:${secretKey}`;
+
+        await saveConfig(area, {
+          ...config,
+          mcp: {
+            servers: {
+              ...config.mcp.servers,
+              [name]: {
+                ...cfg,
+                headers: {
+                  ...cfg.headers,
+                  [opts.header]: headerVal,
+                },
+              },
+            },
+          },
+        });
+
+        if (getGlobals().json) {
+          deps.stdout.write(`${JSON.stringify({ server: name, authenticated: true, header: opts.header }, null, 2)}\n`);
+        } else {
+          deps.stdout.write(`Logged in to MCP server "${name}" (token stored securely in secrets.json).\n`);
+        }
+      },
+    );
+
+  cmd
+    .command("logout <name>")
+    .description("Remove stored credentials for a remote HTTP MCP server")
+    .action(async (name: string) => {
+      const area = await openArea();
+      const config = await loadConfig(area);
+      const cfg = config.mcp.servers[name];
+      if (!cfg) throw new Error(`MCP server "${name}" is not configured.`);
+
+      await deleteSecret(area, `mcp:${name}:token`);
+      await deleteSecret(area, `mcp:${name}:refresh_token`);
+
+      if (cfg.transport === "http" && cfg.headers) {
+        const nextHeaders = Object.fromEntries(
+          Object.entries(cfg.headers).filter(
+            ([, val]) => !val.includes(`secret:mcp:${name}:token`),
+          ),
+        );
+        await saveConfig(area, {
+          ...config,
+          mcp: {
+            servers: {
+              ...config.mcp.servers,
+              [name]: { ...cfg, headers: nextHeaders },
+            },
+          },
+        });
+      }
+
+      if (getGlobals().json) {
+        deps.stdout.write(`${JSON.stringify({ server: name, authenticated: false }, null, 2)}\n`);
+      } else {
+        deps.stdout.write(`Logged out of MCP server "${name}".\n`);
       }
     });
 };

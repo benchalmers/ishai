@@ -46,7 +46,7 @@ import {
 } from "@ishai/session";
 import { createBuiltinTools, evaluateToolPolicy } from "@ishai/tools";
 import { createCodemodePlugin } from "@ishai/codemode";
-import { createMcpPlugin } from "@ishai/plugin-mcp";
+import { createMcpPlugin, resolveMcpHeaders } from "@ishai/plugin-mcp";
 import { createSubagentManager, createSubagentsPlugin } from "@ishai/subagents";
 import { startWebUiServer, type WebUiServer } from "@ishai/plugin-webui";
 import {
@@ -413,7 +413,15 @@ export const registerRunCommands = (
         }
 
         if (Object.keys(config.mcp.servers).length > 0) {
-          kernel.register(createMcpPlugin({ servers: config.mcp.servers }));
+          const resolvedServers = Object.fromEntries(
+            Object.entries(config.mcp.servers).map(([name, cfg]) => [
+              name,
+              cfg.transport === "http"
+                ? { ...cfg, headers: resolveMcpHeaders(cfg.headers, { env: deps.env, secrets }) }
+                : cfg,
+            ]),
+          );
+          kernel.register(createMcpPlugin({ servers: resolvedServers }));
         }
 
         let inlineWebUi: WebUiServer | null = null;
