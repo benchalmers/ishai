@@ -46,6 +46,7 @@ import { createBuiltinTools, evaluateToolPolicy } from "@cliai/tools";
 import { createMcpPlugin } from "@cliai/plugin-mcp";
 import { startWebUiServer, type WebUiServer } from "@cliai/plugin-webui";
 import { createTerminalQuestionUi, promptToolApproval } from "@cliai/ui";
+import { createDebugLogger } from "../debug.js";
 import { resolveTextInput } from "../io.js";
 import { CLI_MESSAGES } from "../messages.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
@@ -82,9 +83,15 @@ export const registerRunCommands = (
         },
       ) => {
         const globals = getGlobals();
+        const debug = createDebugLogger(Boolean(globals.debug), deps.stderr);
         const area = await openArea();
         const config = await loadConfig(area);
         const secrets = await loadSecrets(area);
+
+        debug.log("config", "resolved hconfig area", {
+          currentDir: area.currentDir,
+          stateDir: area.stateDir,
+        });
 
         const prompt = await resolveTextInput(filename, deps.cwd, deps.stdin, {
           allowLiteralString: false,
@@ -93,6 +100,13 @@ export const registerRunCommands = (
         const selection = resolveProviderAndModel(config, {
           provider: opts.provider ?? globals.provider,
           model: opts.model ?? globals.model,
+        });
+        debug.log("cat", "invoking model", {
+          provider: selection.providerName,
+          type: selection.providerConfig.type,
+          model: selection.modelId,
+          baseUrl: selection.providerConfig.baseUrl,
+          promptChars: prompt.length,
         });
         const apiKey = resolveSecret(selection.providerConfig.apiKey, {
           env: deps.env,
@@ -108,6 +122,7 @@ export const registerRunCommands = (
 
         const useJson = Boolean(opts.json || globals.json);
         const runner = deps.streamCat ?? streamCatCompletion;
+        const startedAt = Date.now();
         const text = await runner({
           model,
           prompt,
@@ -115,6 +130,10 @@ export const registerRunCommands = (
           onTextDelta: (delta) => {
             if (!useJson) deps.stdout.write(delta);
           },
+        });
+        debug.log("cat", "completed", {
+          elapsedMs: Date.now() - startedAt,
+          responseChars: text.length,
         });
 
         if (useJson) {
@@ -173,10 +192,16 @@ export const registerRunCommands = (
         },
       ) => {
         const globals = getGlobals();
+        const debug = createDebugLogger(Boolean(globals.debug), deps.stderr);
         const area = await openArea();
         const config = await loadConfig(area);
         const secrets = await loadSecrets(area);
         const store = createSessionStore(area.stateDir);
+
+        debug.log("config", "resolved hconfig area", {
+          currentDir: area.currentDir,
+          stateDir: area.stateDir,
+        });
 
         const userInput = await resolveTextInput(inputArg, deps.cwd, deps.stdin, {
           allowLiteralString: true,
@@ -196,9 +221,21 @@ export const registerRunCommands = (
         const branchNodes = await getBranchHistory(store, sessionMeta.sessionId, parentSubId);
         const history = nodesToChatMessages(branchNodes);
 
+        debug.log("session", "loaded session context", {
+          sessionId: sessionMeta.sessionId,
+          parentSubId,
+          historyMessages: history.length,
+        });
+
         const selection = resolveProviderAndModel(config, {
           provider: opts.provider ?? globals.provider,
           model: opts.model ?? globals.model,
+        });
+        debug.log("provider", "selected provider and model", {
+          provider: selection.providerName,
+          type: selection.providerConfig.type,
+          model: selection.modelId,
+          baseUrl: selection.providerConfig.baseUrl,
         });
         const apiKey = resolveSecret(selection.providerConfig.apiKey, {
           env: deps.env,
@@ -306,6 +343,50 @@ export const registerRunCommands = (
         );
 
         await kernel.start();
+
+        if (debug.enabled) {
+          let llmStartedAt = 0;
+          let toolStartedAt = 0;
+          debug.log("kernel", "plugins started", {
+            tools: kernel.registry.listTools().map((t) => t.name),
+          });
+          kernel.registry.registerHook("beforeLlmCall", (payload) => {
+            llmStartedAt = Date.now();
+            debug.log("llm", "request started", { step: payload.step });
+          });
+          kernel.registry.registerHook("afterLlmCall", (payload) => {
+            const turn = payload.turn as { readonly text: string; readonly toolCalls: readonly unknown[] } | undefined;
+            debug.log("llm", "response received", {
+              step: payload.step,
+              elapsedMs: Date.now() - llmStartedAt,
+              textChars: turn?.text.length ?? 0,
+              toolCalls: turn?.toolCalls.length ?? 0,
+            });
+          });
+          kernel.registry.registerHook("beforeToolCall", (payload) => {
+            toolStartedAt = Date.now();
+            const call = payload.call as { readonly name: string; readonly args: unknown } | undefined;
+            debug.log("tool", "executing", { name: call?.name, args: call?.args });
+          });
+          kernel.registry.registerHook("afterToolCall", (payload) => {
+            const res = payload.result as { readonly name: string; readonly isError: boolean; readonly output: string } | undefined;
+            debug.log("tool", "finished", {
+              name: res?.name,
+              isError: res?.isError,
+              elapsedMs: Date.now() - toolStartedAt,
+              outputChars: res?.output.length ?? 0,
+            });
+          });
+          kernel.registry.registerHook("onSteer", (payload) => {
+            debug.log("steer", "applied steering guidance", payload);
+          });
+          kernel.registry.registerHook("afterTurn", (payload) => {
+            debug.log("turn", "completed", {
+              sessionId: payload.sessionId,
+              finalChars: typeof payload.finalText === "string" ? payload.finalText.length : 0,
+            });
+          });
+        }
 
         try {
           const systemPrompt = await (async (): Promise<string> => {

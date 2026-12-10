@@ -13,6 +13,7 @@ Every `cliai` command resolves omitted flags from the [`hconfig`](https://github
 | `--model <id>` | Override the active model. |
 | `-q, --quiet` | Suppress diagnostic output on `stderr`. |
 | `-v, --verbose` | Emit detailed traces on `stderr`. |
+| `-d, --debug` | Emit timestamped debug logs (config, provider, session, LLM & tool timings) on `stderr`. |
 | `--json` | Emit a single structured JSON result object on `stdout`. |
 | `--jsonl` | Stream structured JSONL events on `stdout`. |
 

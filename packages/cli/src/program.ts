@@ -22,6 +22,7 @@ export const createCliProgram = (deps: CliRuntimeDeps): Command => {
     .option("--model <id>", "Override active model")
     .option("-q, --quiet", "Suppress diagnostic output on stderr")
     .option("-v, --verbose", "Verbose diagnostic output on stderr")
+    .option("-d, --debug", "Emit timestamped debug logs on stderr")
     .option("--json", "Emit JSON output on stdout")
     .option("--jsonl", "Emit JSONL event stream on stdout");
 

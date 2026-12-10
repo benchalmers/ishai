@@ -318,6 +318,49 @@ describe("@cliai/cli integration", () => {
       expect(webUiRun.stdout).toBe("webui-ok");
       expect(webUiRun.stderr).toContain("[webui] listening at http://127.0.0.1:");
 
+      // Global --debug flag emits timestamped debug logs on stderr without polluting stdout
+      const debugCat = await runCli(["--config", cfg, "--debug", "cat"], {
+        cwd: dir,
+        stdinText: "dbg-cat",
+        overrides: {
+          streamCat: async ({ prompt, onTextDelta }) => {
+            onTextDelta(`ok:${prompt}`);
+            return `ok:${prompt}`;
+          },
+        },
+      });
+      expect(debugCat.stdout).toBe("ok:dbg-cat");
+      expect(debugCat.stderr).toContain("[debug ");
+      expect(debugCat.stderr).toContain("cat: invoking model");
+      expect(debugCat.stderr).toContain("cat: completed");
+
+      let dbgStep = 0;
+      const debugAgent = await runCli(
+        ["--config", cfg, "--debug", "agent", "--auto", "Debug run"],
+        {
+          cwd: dir,
+          overrides: {
+            createLlm: () => async ({ onTextDelta }) => {
+              dbgStep += 1;
+              if (dbgStep === 1) {
+                return {
+                  text: "",
+                  toolCalls: [{ id: "dbg-tc-1", name: "read", args: { path: "prompt.txt" } }],
+                };
+              }
+              onTextDelta("debug-done");
+              return { text: "debug-done", toolCalls: [] };
+            },
+          },
+        },
+      );
+      expect(debugAgent.stdout).toBe("debug-done");
+      expect(debugAgent.stderr).toContain("kernel: plugins started");
+      expect(debugAgent.stderr).toContain("llm: request started");
+      expect(debugAgent.stderr).toContain("tool: executing");
+      expect(debugAgent.stderr).toContain("tool: finished");
+      expect(debugAgent.stderr).toContain("turn: completed");
+
       // Test pause-mode pending question + `cliai answer --decide`
       await runCli(
         ["--config", cfg, "config", "set", "ui.nonInteractiveQuestionMode", "pause"],

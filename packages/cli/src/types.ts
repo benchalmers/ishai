@@ -7,6 +7,7 @@ export interface GlobalCliOptions {
   readonly model?: string;
   readonly quiet?: boolean;
   readonly verbose?: boolean;
+  readonly debug?: boolean;
   readonly json?: boolean;
   readonly jsonl?: boolean;
 }
