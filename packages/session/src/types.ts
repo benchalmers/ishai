@@ -16,6 +16,7 @@ export const SessionMetaSchema = z.object({
   enabledSkills: z.array(z.string()).default([]),
   disabledSkills: z.array(z.string()).default([]),
   onSkills: z.array(z.string()).default([]),
+  onMcpServers: z.array(z.string()).default([]),
   pendingQuestion: PendingQuestionSchema.nullable().default(null),
 });
 

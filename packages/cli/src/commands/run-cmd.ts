@@ -48,11 +48,12 @@ import {
   hasAbortSignal,
   nodesToChatMessages,
   setPendingQuestion,
+  setSessionMcpOn,
   setSessionSkillOn,
 } from "@ishai/session";
 import { createBuiltinTools, evaluateToolPolicy } from "@ishai/tools";
 import { createCodemodePlugin } from "@ishai/codemode";
-import { createMcpPlugin } from "@ishai/plugin-mcp";
+import { createMcpPlugin, parseLeadingMcpCommand } from "@ishai/plugin-mcp";
 import { prepareMcpConnection } from "../mcp-auth.js";
 import { createSubagentManager, createSubagentsPlugin } from "@ishai/subagents";
 import { startWebUiServer, type WebUiServer } from "@ishai/plugin-webui";
@@ -313,7 +314,19 @@ export const registerRunCommands = (
           ...sessionMeta.onSkills,
         ]);
 
+        const enabledMcpNames = Object.entries(config.mcp.servers)
+          .filter(([, cfg]) => cfg.enabled !== false)
+          .map(([name]) => name);
+        const onMcpNames = new Set<string>([
+          ...config.mcp.on,
+          ...sessionMeta.onMcpServers,
+        ]);
+
         const leadingSkill = parseLeadingSkillCommand(rawUserInput, enabledSkills);
+        const leadingMcp = leadingSkill
+          ? null
+          : parseLeadingMcpCommand(rawUserInput, enabledMcpNames);
+
         if (leadingSkill) {
           onSkillNames.add(leadingSkill.skill.name);
           await setSessionSkillOn(store, sessionMeta.sessionId, leadingSkill.skill.name, true);
@@ -321,12 +334,23 @@ export const registerRunCommands = (
             skill: leadingSkill.skill.name,
             dir: leadingSkill.skill.dir,
           });
+        } else if (leadingMcp) {
+          onMcpNames.add(leadingMcp.serverName);
+          await setSessionMcpOn(store, sessionMeta.sessionId, leadingMcp.serverName, true);
+          debug.log("mcp", "activated MCP server via slash prefix", {
+            server: leadingMcp.serverName,
+          });
         }
+
         const userInput = leadingSkill
           ? leadingSkill.remainingInput.length > 0
             ? leadingSkill.remainingInput
             : `Follow the activated "${leadingSkill.skill.name}" skill instructions.`
-          : rawUserInput;
+          : leadingMcp
+            ? leadingMcp.remainingInput.length > 0
+              ? leadingMcp.remainingInput
+              : `Use the activated "${leadingMcp.serverName}" MCP server tools.`
+            : rawUserInput;
 
         const parentSubId = opts.from ?? sessionMeta.headSubId;
         const branchNodes = await getBranchHistory(store, sessionMeta.sessionId, parentSubId);
@@ -440,7 +464,12 @@ export const registerRunCommands = (
           args: Readonly<Record<string, unknown>>,
         ): Promise<"allow" | "deny"> => {
           // Codemode and subagent tools enforce policy on their own inner/child tool calls
-          if (tool.name === "codemode" || tool.name === "skill_on" || tool.name.startsWith("subagent_")) {
+          if (
+            tool.name === "codemode" ||
+            tool.name === "skill_on" ||
+            tool.name === "mcp_on" ||
+            tool.name.startsWith("subagent_")
+          ) {
             return "allow";
           }
           const allowedSkillDirs = Array.from(onSkillNames)
@@ -493,27 +522,21 @@ export const registerRunCommands = (
         }
 
         if (Object.keys(config.mcp.servers).length > 0) {
-          const preparedEntries = await Promise.all(
-            Object.entries(config.mcp.servers).map(async ([name, cfg]) => {
-              const prep = await prepareMcpConnection({
-                area,
-                serverName: name,
-                cfg,
-                env: deps.env,
-              });
-              return [name, prep] as const;
-            }),
-          );
-          const resolvedServers = Object.fromEntries(
-            preparedEntries.map(([name, prep]) => [name, prep.resolvedCfg]),
-          );
-          const refreshers = new Map(
-            preparedEntries.map(([name, prep]) => [name, prep.onUnauthorized]),
-          );
           kernel.register(
             createMcpPlugin({
-              servers: resolvedServers,
-              getOnUnauthorized: (name) => refreshers.get(name),
+              servers: config.mcp.servers,
+              onServers: Array.from(onMcpNames),
+              prepareServer: (name, cfg) =>
+                prepareMcpConnection({
+                  area,
+                  serverName: name,
+                  cfg,
+                  env: deps.env,
+                }),
+              onActivate: async (name) => {
+                onMcpNames.add(name);
+                await setSessionMcpOn(store, sessionMeta.sessionId, name, true);
+              },
             }),
           );
         }

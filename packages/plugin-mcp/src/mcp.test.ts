@@ -5,7 +5,9 @@ import { createIshaiKernel } from "@ishai/core";
 import {
   connectMcpServer,
   createMcpPlugin,
+  generateMcpPrompt,
   generatePkcePair,
+  parseLeadingMcpCommand,
   parseSseJsonRpc,
   refreshOAuthToken,
   resolveMcpHeaders,
@@ -113,9 +115,10 @@ describe("@ishai/plugin-mcp", () => {
     }
   });
 
-  it("connects to Streamable HTTP and SSE MCP servers and registers tools via plugish", async () => {
+  it("connects lazily via mcp_on (enabled by default, off until turned on) and registers tools via plugish", async () => {
     const httpServer = await startMockHttpMcpServer("sse");
     try {
+      const activated: string[] = [];
       const kernel = createIshaiKernel({ cwd: process.cwd() });
       kernel.register(
         createMcpPlugin({
@@ -123,17 +126,50 @@ describe("@ishai/plugin-mcp", () => {
             remote: {
               transport: "http",
               url: httpServer.url,
+              description: "Mock remote server",
               enabled: true,
             },
+          },
+          onActivate: (name) => {
+            activated.push(name);
           },
         }),
       );
 
       await kernel.start();
+      // Enabled but not 'on' -> remote tools not registered yet, mcp_on IS registered
+      expect(kernel.registry.getTool("mcp:remote:echo")).toBeUndefined();
+      const mcpOn = kernel.registry.getTool("mcp_on");
+      expect(mcpOn).toBeDefined();
+
+      // Prompt variable lists enabled server header
+      const promptVars = kernel.registry.listPromptVariables();
+      const mcpPrompt = await promptVars.mcp?.({ cwd: process.cwd() });
+      expect(mcpPrompt).toContain("remote");
+      expect(mcpPrompt).toContain("Mock remote server");
+
+      // Calling mcp_on connects lazily and registers mcp:remote:echo
+      const onOut = await mcpOn!.execute({ name: "remote" }, { cwd: process.cwd() });
+      expect(onOut).toContain("mcp:remote:echo");
+      expect(activated).toEqual(["remote"]);
+
       const tool = kernel.registry.getTool("mcp:remote:echo");
       expect(tool).toBeDefined();
       const result = await tool!.execute({ msg: "hello" }, { cwd: process.cwd() });
       expect(result).toBe("http-echo:hello");
+
+      // Slash command parser for /mcp:<server> and /<server>
+      expect(parseLeadingMcpCommand("/mcp:remote ping it", ["remote"])).toEqual({
+        serverName: "remote",
+        remainingInput: "ping it",
+      });
+      expect(parseLeadingMcpCommand("/remote ping it", ["remote"])).toEqual({
+        serverName: "remote",
+        remainingInput: "ping it",
+      });
+      expect(parseLeadingMcpCommand("/unknown ping", ["remote"])).toBeNull();
+      expect(generateMcpPrompt({}, [])).toBe("");
+
       await kernel.stop();
     } finally {
       await httpServer.close();

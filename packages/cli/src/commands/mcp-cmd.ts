@@ -11,6 +11,7 @@ import {
   connectMcpServer,
   runOAuthLoginFlow,
 } from "@ishai/plugin-mcp";
+import { createSessionStore, setSessionMcpOn } from "@ishai/session";
 import { readStreamToString } from "../io.js";
 import {
   clearMcpOAuthSecrets,
@@ -58,39 +59,48 @@ export const registerMcpCommands = (
     .description("Add an MCP server (stdio or Streamable HTTP)")
     .option("--stdio <command>", "Command to launch a stdio MCP server")
     .option("--http <url>", "URL of a Streamable HTTP / SSE MCP server")
-    .action(async (name: string, opts: { readonly stdio?: string; readonly http?: string }) => {
-      const area = await openArea();
-      const config = await loadConfig(area);
+    .option("--description <text>", "Short description shown in the {{mcp}} prompt")
+    .action(
+      async (
+        name: string,
+        opts: { readonly stdio?: string; readonly http?: string; readonly description?: string },
+      ) => {
+        const area = await openArea();
+        const config = await loadConfig(area);
 
-      let entry: McpServerConfig;
-      if (opts.stdio) {
-        const parsed = parseCommandString(opts.stdio);
-        entry = {
-          transport: "stdio",
-          command: parsed.command,
-          args: parsed.args,
-          enabled: true,
-        };
-      } else if (opts.http) {
-        entry = {
-          transport: "http",
-          url: opts.http,
-          enabled: true,
-        };
-      } else {
-        throw new Error("Specify either --stdio <command> or --http <url>.");
-      }
+        let entry: McpServerConfig;
+        if (opts.stdio) {
+          const parsed = parseCommandString(opts.stdio);
+          entry = {
+            transport: "stdio",
+            command: parsed.command,
+            args: parsed.args,
+            ...(opts.description ? { description: opts.description } : {}),
+            enabled: true,
+          };
+        } else if (opts.http) {
+          entry = {
+            transport: "http",
+            url: opts.http,
+            ...(opts.description ? { description: opts.description } : {}),
+            enabled: true,
+          };
+        } else {
+          throw new Error("Specify either --stdio <command> or --http <url>.");
+        }
 
-      await saveConfig(area, {
-        ...config,
-        mcp: {
-          servers: {
-            ...config.mcp.servers,
-            [name]: entry,
+        await saveConfig(area, {
+          ...config,
+          mcp: {
+            ...config.mcp,
+            servers: {
+              ...config.mcp.servers,
+              [name]: entry,
+            },
           },
-        },
-      });
-    });
+        });
+      },
+    );
 
   cmd
     .command("remove <name>")
@@ -101,8 +111,75 @@ export const registerMcpCommands = (
       const nextServers = Object.fromEntries(
         Object.entries(config.mcp.servers).filter(([k]) => k !== name),
       );
-      await saveConfig(area, { ...config, mcp: { servers: nextServers } });
+      await saveConfig(area, {
+        ...config,
+        mcp: {
+          ...config.mcp,
+          servers: nextServers,
+          on: config.mcp.on.filter((s) => s !== name),
+        },
+      });
     });
+
+  const toggleMcpEnabled = async (name: string, enabled: boolean): Promise<void> => {
+    const area = await openArea();
+    const config = await loadConfig(area);
+    const existing = config.mcp.servers[name];
+    if (!existing) {
+      throw new Error(`MCP server "${name}" not found.`);
+    }
+    await saveConfig(area, {
+      ...config,
+      mcp: {
+        ...config.mcp,
+        servers: {
+          ...config.mcp.servers,
+          [name]: { ...existing, enabled },
+        },
+      },
+    });
+  };
+
+  const toggleMcpOn = async (
+    name: string,
+    sessionId: string | undefined,
+    isOn: boolean,
+  ): Promise<void> => {
+    const area = await openArea();
+    if (sessionId) {
+      const store = createSessionStore(area.stateDir);
+      await setSessionMcpOn(store, sessionId, name, isOn);
+      return;
+    }
+    const config = await loadConfig(area);
+    const onList = isOn
+      ? Array.from(new Set([...config.mcp.on, name]))
+      : config.mcp.on.filter((s) => s !== name);
+    await saveConfig(area, {
+      ...config,
+      mcp: { ...config.mcp, on: onList },
+    });
+  };
+
+  cmd
+    .command("enable <name>")
+    .description("Enable an MCP server (discoverable in {{mcp}} prompt, lazy until turned on)")
+    .action(async (name: string) => toggleMcpEnabled(name, true));
+
+  cmd
+    .command("disable <name>")
+    .description("Disable an MCP server (excluded from discovery and prompt)")
+    .action(async (name: string) => toggleMcpEnabled(name, false));
+
+  cmd
+    .command("on <name> [session]")
+    .description("Turn an MCP server ON (connect and load tools) globally or for a session")
+    .action(async (name: string, session?: string) => toggleMcpOn(name, session, true));
+
+  cmd
+    .command("off <name> [session]")
+    .description("Turn an MCP server OFF (back to lazy header-only) globally or for a session")
+    .action(async (name: string, session?: string) => toggleMcpOn(name, session, false));
 
   cmd
     .command("list")
@@ -265,6 +342,7 @@ export const registerMcpCommands = (
         await saveConfig(area, {
           ...config,
           mcp: {
+            ...config.mcp,
             servers: {
               ...config.mcp.servers,
               [name]: {
@@ -306,6 +384,7 @@ export const registerMcpCommands = (
         await saveConfig(area, {
           ...config,
           mcp: {
+            ...config.mcp,
             servers: {
               ...config.mcp.servers,
               [name]: { ...cfg, headers: nextHeaders },

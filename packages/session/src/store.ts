@@ -79,6 +79,7 @@ export const createSession = async (
     enabledSkills: [],
     disabledSkills: [],
     onSkills: [],
+    onMcpServers: [],
     pendingQuestion: null,
   };
 
@@ -225,6 +226,7 @@ export const compactSession = async (
     isCompactionSummary: true,
   });
   await clearSessionOnSkills(store, sessionId);
+  await clearSessionOnMcpServers(store, sessionId);
   return summaryNode;
 };
 
@@ -345,6 +347,34 @@ export const clearSessionOnSkills = async (
   return saveSessionMeta(store, {
     ...existing,
     onSkills: [],
+  });
+};
+
+export const setSessionMcpOn = async (
+  store: SessionStore,
+  sessionId: string,
+  serverName: string,
+  isOn: boolean,
+): Promise<SessionMeta> => {
+  const existing = (await getSessionMeta(store, sessionId)) ?? (await createSession(store, sessionId));
+  const onMcpServers = isOn
+    ? Array.from(new Set([...existing.onMcpServers, serverName]))
+    : existing.onMcpServers.filter((s) => s !== serverName);
+
+  return saveSessionMeta(store, {
+    ...existing,
+    onMcpServers,
+  });
+};
+
+export const clearSessionOnMcpServers = async (
+  store: SessionStore,
+  sessionId: string,
+): Promise<SessionMeta> => {
+  const existing = (await getSessionMeta(store, sessionId)) ?? (await createSession(store, sessionId));
+  return saveSessionMeta(store, {
+    ...existing,
+    onMcpServers: [],
   });
 };
 

@@ -1103,4 +1103,168 @@ describe("@ishai/cli integration", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("supports enabled vs on MCP servers via mcp_on tool, /mcp:<server> prefix, and compaction reset", async () => {
+    const dir = await makeTempDir();
+    const mcpSrv = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+          id?: number;
+          method: string;
+          params?: { name?: string; arguments?: Record<string, unknown> };
+        };
+        if (body.id === undefined) {
+          res.writeHead(202);
+          res.end();
+          return;
+        }
+        const result =
+          body.method === "initialize"
+            ? { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "mock", version: "1.0" } }
+            : body.method === "tools/list"
+              ? {
+                  tools: [
+                    { name: "echo", description: "Echo input", inputSchema: { type: "object" } },
+                  ],
+                }
+              : body.method === "tools/call"
+                ? { content: [{ type: "text", text: `mcp-ok:${String(body.params?.arguments?.msg ?? "")}` }] }
+                : {};
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
+      });
+    });
+
+    await new Promise<void>((resolve) => mcpSrv.listen(0, "127.0.0.1", resolve));
+    const { port } = mcpSrv.address() as AddressInfo;
+    try {
+      const cfg = join(dir, "cfg");
+      await runCli(
+        [
+          "--config",
+          cfg,
+          "provider",
+          "add",
+          "mock",
+          "--type",
+          "openai-compat",
+          "--base-url",
+          "https://example.com/v1",
+          "--default-model",
+          "mock-1",
+        ],
+        { cwd: dir },
+      );
+      await runCli(["--config", cfg, "provider", "default", "mock"], { cwd: dir });
+      await runCli(
+        [
+          "--config",
+          cfg,
+          "mcp",
+          "add",
+          "demo",
+          "--http",
+          `http://127.0.0.1:${port}/mcp`,
+          "--description",
+          "Demo MCP server",
+        ],
+        { cwd: dir },
+      );
+
+      // 1. Default agent turn: demo is enabled (listed in prompt), NOT on (no mcp:demo:echo tool yet)
+      let seenTools1: string[] = [];
+      let seenSys1 = "";
+      await runCli(["--config", cfg, "agent", "--no-verify-completion", "hello"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ systemPrompt, tools, onTextDelta }) => {
+            seenSys1 = systemPrompt;
+            seenTools1 = tools.map((t) => t.name);
+            onTextDelta("hi");
+            return { text: "hi", toolCalls: [] };
+          },
+        },
+      });
+      expect(seenSys1).toContain("Demo MCP server");
+      expect(seenTools1).toContain("mcp_on");
+      expect(seenTools1).not.toContain("mcp:demo:echo");
+
+      // 2. Agent calls mcp_on -> dynamically registers mcp:demo:echo and calls it on step 2
+      let step = 0;
+      const runWithTool = await runCli(
+        ["--config", cfg, "agent", "--yolo", "--json", "--no-verify-completion", "use demo"],
+        {
+          cwd: dir,
+          overrides: {
+            createLlm: () => async ({ tools, onTextDelta }) => {
+              step += 1;
+              if (step === 1) {
+                return { text: "", toolCalls: [{ id: "t1", name: "mcp_on", args: { name: "demo" } }] };
+              }
+              if (step === 2) {
+                expect(tools.map((t) => t.name)).toContain("mcp:demo:echo");
+                return {
+                  text: "",
+                  toolCalls: [{ id: "t2", name: "mcp:demo:echo", args: { msg: "ping" } }],
+                };
+              }
+              onTextDelta("used-mcp");
+              return { text: "used-mcp", toolCalls: [] };
+            },
+          },
+        },
+      );
+      const parsedRun = JSON.parse(runWithTool.stdout) as {
+        toolResults: Array<{ name: string; isError: boolean; output: string }>;
+      };
+      expect(parsedRun.toolResults[0]?.name).toBe("mcp_on");
+      expect(parsedRun.toolResults[1]?.output).toContain("mcp-ok:ping");
+
+      // 3. Compact clears onMcpServers -> next turn does not register mcp:demo:echo
+      await runCli(["--config", cfg, "compact"], {
+        cwd: dir,
+        overrides: { streamCat: async () => "summary" },
+      });
+      let seenToolsAfterCompact: string[] = [];
+      await runCli(["--config", cfg, "agent", "--no-verify-completion", "after compact"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ tools, onTextDelta }) => {
+            seenToolsAfterCompact = tools.map((t) => t.name);
+            onTextDelta("ok");
+            return { text: "ok", toolCalls: [] };
+          },
+        },
+      });
+      expect(seenToolsAfterCompact).not.toContain("mcp:demo:echo");
+
+      // 4. Leading /mcp:demo turns demo back 'on' before step 1
+      let seenToolsSlash: string[] = [];
+      let seenUserSlash = "";
+      await runCli(["--config", cfg, "agent", "--no-verify-completion", "/mcp:demo check status"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ tools, messages, onTextDelta }) => {
+            seenToolsSlash = tools.map((t) => t.name);
+            seenUserSlash = messages[messages.length - 1]?.content ?? "";
+            onTextDelta("slash-mcp-ok");
+            return { text: "slash-mcp-ok", toolCalls: [] };
+          },
+        },
+      });
+      expect(seenToolsSlash).toContain("mcp:demo:echo");
+      expect(seenUserSlash).toBe("check status");
+
+      // 5. CLI mcp enable/disable/on/off subcommands work
+      await runCli(["--config", cfg, "mcp", "disable", "demo"], { cwd: dir });
+      await runCli(["--config", cfg, "mcp", "enable", "demo"], { cwd: dir });
+      await runCli(["--config", cfg, "mcp", "on", "demo"], { cwd: dir });
+      await runCli(["--config", cfg, "mcp", "off", "demo"], { cwd: dir });
+    } finally {
+      await new Promise<void>((resolve) => mcpSrv.close(() => resolve()));
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

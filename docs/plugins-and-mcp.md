@@ -39,12 +39,14 @@ ishai plugin list
 
 ## MCP Support (Phase 2 — `@ishai/plugin-mcp`)
 
-Standard Model Context Protocol support is packaged as an official plugin:
+Standard Model Context Protocol support is packaged as an official plugin and follows the same **`enabled` vs `on`** lazy lifecycle as skills:
 
-- **Transports**: Both local **`stdio`** servers and remote **`Streamable HTTP` / `SSE`** servers.
-- **Configuration**: Server definitions (command, args, URL, headers, env var references) live in `hconfig` under the plugin's config namespace.
-- **Agent integration**: Discovered MCP tools register into `@ishai/core`'s tool registry and participate in the same `hconfig` permission policy as built-in tools.
-- **CLI exposure**: `ishai mcp add | remove | list | tools | call` lets users and scripts inspect or invoke MCP servers directly from the shell.
+- **Transports**: Both local **`stdio`** servers and remote **`Streamable HTTP` / `SSE`** servers (with OAuth 2.1 PKCE login + automatic token refresh).
+- **Enabled (default when added)**: Listed in the lightweight `{{mcp}}` prompt section by name + optional `description` (`--description`). No connection is opened at startup and no `mcp:<server>:*` tool schemas are sent to the LLM until turned **on**.
+- **On (off by default)**: Lazily connects to the server, fetches its tools, and dynamically registers `mcp:<server>:<tool>` into `@ishai/core`'s tool registry (subject to `hconfig` permission policy).
+  - Turned **on** for the current session (until compaction) via the built-in `mcp_on` tool, a leading `/mcp:<server>` (or `/<server>`) prompt prefix, `ishai mcp on <server> [session]`, or `mcp.on` in `hconfig`.
+  - Automatically cleared back to header-only when the session is compacted (`ishai compact` or auto-compaction).
+- **CLI exposure**: `ishai mcp add | remove | enable | disable | on | off | login | logout | list | tools | call`.
 
 ## WebMCP Support (Phase 2 — `@ishai/plugin-webmcp`)
 

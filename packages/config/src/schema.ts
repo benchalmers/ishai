@@ -60,6 +60,7 @@ export const ToolsConfigSchema = z
       glob: "allow",
       grep: "allow",
       skill_on: "allow",
+      mcp_on: "allow",
       write: "ask",
       edit: "ask",
       bash: "ask",
@@ -78,6 +79,8 @@ export const DEFAULT_SYSTEM_TEMPLATE = [
   "{{agents_md}}",
   "",
   "{{skills}}",
+  "",
+  "{{mcp}}",
   "",
   "{{codemode}}",
   "",
@@ -115,6 +118,7 @@ export const McpServerConfigSchema = z.discriminatedUnion("transport", [
       command: z.string().min(1),
       args: z.array(z.string()).default([]),
       env: z.record(z.string()).optional(),
+      description: z.string().optional(),
       enabled: z.boolean().default(true),
     })
     .strict(),
@@ -123,6 +127,7 @@ export const McpServerConfigSchema = z.discriminatedUnion("transport", [
       transport: z.literal("http"),
       url: z.string().url(),
       headers: z.record(z.string()).optional(),
+      description: z.string().optional(),
       enabled: z.boolean().default(true),
     })
     .strict(),
@@ -133,6 +138,7 @@ export type McpServerConfig = z.infer<typeof McpServerConfigSchema>;
 export const McpConfigSchema = z
   .object({
     servers: z.record(McpServerConfigSchema).default({}),
+    on: z.array(z.string()).default([]),
   })
   .strict();
 

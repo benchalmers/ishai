@@ -48,9 +48,9 @@
 
 Identified from real-world multi-step agent runs (60+ steps) and tracked for future implementation:
 
-1. **Per-run / per-session tool schema filtering (MCP & subagents)**
-   - Every LLM turn currently sends all registered tool schemas (including unused MCP server tools and subagent orchestration tools).
-   - Add CLI flags (`--no-mcp`, `--mcp <server>`) and/or `ishai mcp enable | disable <server>` toggles, plus optional lazy MCP tool loading so unused tool schemas do not consume prompt tokens on every step.
+1. **Per-run / per-session tool schema filtering (MCP lazy loading implemented; subagent filtering remaining)**
+   - MCP servers now use lazy `enabled` vs `on` activation (`mcp_on`, `/mcp:<server>`, `ishai mcp on | off`, cleared on compaction) so unused MCP tool schemas are no longer sent on every step.
+   - Future: optionally apply similar lazy activation to `subagent_*` tools when not needed.
 2. **Tool output caps & older-turn result pruning**
    - Large tool results (15–25 KB file reads, multi-file `codemode` dumps, verbose command output) currently remain verbatim in message history for all subsequent turns, causing quadratic prompt-token growth.
    - Add a sensible default `maxOutputChars` cap on `read`, `bash`, and `codemode` (with truncation notice and line-range hints), and mask/prune large tool results older than the last N turns (e.g., replacing 10+ KB results older than 6 turns with a compact placeholder).

@@ -23,6 +23,7 @@ import {
   listSessions,
   nodesToChatMessages,
   setPendingQuestion,
+  setSessionMcpOn,
   setSessionSkill,
   setSessionSkillOn,
 } from "./index.js";
@@ -123,6 +124,7 @@ describe("@ishai/session", () => {
       await setSessionSkill(store, sessionId, "review", true);
       await setSessionSkill(store, sessionId, "lint", false);
       await setSessionSkillOn(store, sessionId, "review", true);
+      await setSessionMcpOn(store, sessionId, "cloudflare", true);
 
       await setPendingQuestion(store, sessionId, {
         id: "q-1",
@@ -134,6 +136,7 @@ describe("@ishai/session", () => {
       expect(meta?.enabledSkills).toContain("review");
       expect(meta?.disabledSkills).toContain("lint");
       expect(meta?.onSkills).toContain("review");
+      expect(meta?.onMcpServers).toContain("cloudflare");
       expect(meta?.pendingQuestion?.id).toBe("q-1");
 
       await setPendingQuestion(store, sessionId, null);
@@ -163,6 +166,7 @@ describe("@ishai/session", () => {
       expect(summaryNode.isCompactionSummary).toBe(true);
       const afterCompactMeta = await getSessionMeta(store, sessionId);
       expect(afterCompactMeta?.onSkills).toEqual([]);
+      expect(afterCompactMeta?.onMcpServers).toEqual([]);
 
       await setSessionSkillOn(store, sessionId, "review", true);
       await clearSessionOnSkills(store, sessionId);

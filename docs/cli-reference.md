@@ -165,7 +165,11 @@ ishai skills exec <skill> <script> [args...]  # Run a script provided by a skill
 
 ```sh
 # Standard MCP plugin (@ishai/plugin-mcp)
-ishai mcp add <name> --stdio "<cmd>" | --http <url>
+ishai mcp add <name> --stdio "<cmd>" | --http <url> [--description "<text>"]
+ishai mcp enable <name>                       # Enable an MCP server (header in {{mcp}} prompt, lazy)
+ishai mcp disable <name>                      # Disable an MCP server
+ishai mcp on <name> [<session>]               # Turn an MCP server ON (connect & load tools; cleared on compact)
+ishai mcp off <name> [<session>]              # Turn an MCP server OFF (back to lazy header-only)
 ishai mcp login <name> [--token <tok> | --token-stdin | --scope <scope> --no-open]
 ishai mcp logout <name>
 ishai mcp remove <name>
