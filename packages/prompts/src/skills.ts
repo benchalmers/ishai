@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { extname, join, resolve } from "node:path";
+import { extname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -112,24 +112,88 @@ export const filterActiveSkills = (
   });
 };
 
+export interface SkillsPromptFilter {
+  readonly enabled?: readonly string[];
+  readonly disabled?: readonly string[];
+  readonly on?: readonly string[];
+}
+
 export const generateSkillsPrompt = (
   skills: readonly SkillEntry[],
-  filter: {
-    readonly enabled?: readonly string[];
-    readonly disabled?: readonly string[];
-  } = {},
+  filter: SkillsPromptFilter = {},
 ): string => {
-  const active = filterActiveSkills(skills, filter);
-  if (active.length === 0) return "";
+  const enabledSkills = filterActiveSkills(skills, filter);
+  if (enabledSkills.length === 0) return "";
 
-  const sections = active.map((skill) => {
-    const header = skill.description
-      ? `### Skill: ${skill.name}\n${skill.description}`
-      : `### Skill: ${skill.name}`;
-    return `${header}\n\n${skill.body}`;
+  const onSet = new Set(filter.on ?? []);
+  const headerLines = enabledSkills.map((skill) => {
+    const status = onSet.has(skill.name) ? " [on]" : "";
+    const desc = skill.description ? `: ${skill.description}` : "";
+    return `- **${skill.name}**${status}${desc}`;
   });
 
-  return `## Available Skills\n\n${sections.join("\n\n---\n\n")}`;
+  const sections: string[] = [
+    [
+      "## Available Skills",
+      "Skills listed below are enabled (headers only). Call `skill_on` with a skill name to activate it for this session (loading its full SKILL.md instructions and unlocking its subfolders and scripts), or the user may start a prompt with `/<skill-name>`.",
+      "",
+      ...headerLines,
+    ].join("\n"),
+  ];
+
+  const onSkills = enabledSkills.filter((skill) => onSet.has(skill.name));
+  if (onSkills.length > 0) {
+    const activeBlocks = onSkills.map((skill) => {
+      const descLine = skill.description ? `\n${skill.description}` : "";
+      return [
+        `### Active Skill: ${skill.name}${descLine}`,
+        `Directory: \`${skill.dir}\` (subfolders are readable and bundled scripts are executable)`,
+        "",
+        skill.body,
+      ].join("\n");
+    });
+    sections.push(activeBlocks.join("\n\n---\n\n"));
+  }
+
+  return sections.join("\n\n");
+};
+
+export interface LeadingSkillCommand {
+  readonly skill: SkillEntry;
+  readonly remainingInput: string;
+}
+
+export const parseLeadingSkillCommand = (
+  input: string,
+  enabledSkills: readonly SkillEntry[],
+): LeadingSkillCommand | null => {
+  const match = /^\s*\/([a-zA-Z0-9._-]+)(?:\s+([\s\S]*))?$/.exec(input);
+  if (!match) return null;
+  const skillName = match[1];
+  const matched = enabledSkills.find((s) => s.name === skillName);
+  if (!matched) return null;
+  return {
+    skill: matched,
+    remainingInput: (match[2] ?? "").trim(),
+  };
+};
+
+export const listSkillFiles = async (
+  skillDir: string,
+  maxFiles = 50,
+): Promise<readonly string[]> => {
+  const walk = async (dir: string): Promise<readonly string[]> => {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    const files = entries
+      .filter((e) => e.isFile())
+      .map((e) => relative(skillDir, join(dir, e.name)).replace(/\\/g, "/"));
+    const subDirs = entries.filter(
+      (e) => e.isDirectory() && e.name !== "node_modules" && e.name !== ".git",
+    );
+    const nested = await Promise.all(subDirs.map((d) => walk(join(dir, d.name))));
+    return [...files, ...nested.flat()];
+  };
+  return (await walk(skillDir)).slice(0, maxFiles);
 };
 
 export interface SkillExecResult {

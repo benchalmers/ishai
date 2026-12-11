@@ -57,6 +57,9 @@ export const ToolsConfigSchema = z
     sensitiveCommands: z.array(z.string()).default([...DEFAULT_SENSITIVE_COMMANDS]),
     policy: z.record(ToolPolicyActionSchema).default({
       read: "allow",
+      glob: "allow",
+      grep: "allow",
+      skill_on: "allow",
       write: "ask",
       edit: "ask",
       bash: "ask",
@@ -101,6 +104,7 @@ export const SkillsConfigSchema = z
   .object({
     enabled: z.array(z.string()).default([]),
     disabled: z.array(z.string()).default([]),
+    on: z.array(z.string()).default([]),
   })
   .strict();
 

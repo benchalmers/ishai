@@ -110,6 +110,36 @@ describe("@ishai/tools", () => {
     expect(analyzeBashCommand("ls ~/.ssh", cwd).requiresPermission).toBe(true);
     expect(analyzeBashCommand("cat /etc/passwd", cwd).requiresPermission).toBe(true);
 
+    // Paths inside an activated ('on') skill directory in allowedDirs are permitted for bash
+    const skillDir = join(tmpdir(), "ishai-external-skill");
+    expect(
+      evaluateToolPolicy(
+        "bash",
+        "exec",
+        sandboxConfig,
+        {},
+        {
+          cwd,
+          allowedDirs: [skillDir],
+          args: { command: `node "${join(skillDir, "scripts", "run.mjs")}"` },
+        },
+      ),
+    ).toBe("allow");
+    // Arbitrary external paths outside both cwd and allowedDirs still require permission
+    expect(
+      evaluateToolPolicy(
+        "bash",
+        "exec",
+        sandboxConfig,
+        {},
+        {
+          cwd,
+          allowedDirs: [skillDir],
+          args: { command: "cat ../other-repo/secrets.json" },
+        },
+      ),
+    ).toBe("ask");
+
     // --yolo bypasses sandbox and sensitive command checks
     expect(
       evaluateToolPolicy(

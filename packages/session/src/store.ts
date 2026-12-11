@@ -78,6 +78,7 @@ export const createSession = async (
     headSubId: null,
     enabledSkills: [],
     disabledSkills: [],
+    onSkills: [],
     pendingQuestion: null,
   };
 
@@ -215,7 +216,7 @@ export const compactSession = async (
   const history = nodesToChatMessages(branch);
   const summary = await summarize(history);
 
-  return appendNode(store, sessionId, {
+  const summaryNode = await appendNode(store, sessionId, {
     parentSubId: targetSubId,
     userInput: "[Context compacted]",
     assistantText: summary,
@@ -223,6 +224,8 @@ export const compactSession = async (
     toolResults: [],
     isCompactionSummary: true,
   });
+  await clearSessionOnSkills(store, sessionId);
+  return summaryNode;
 };
 
 export const deleteSession = async (
@@ -314,6 +317,34 @@ export const setSessionSkill = async (
     ...existing,
     enabledSkills,
     disabledSkills,
+  });
+};
+
+export const setSessionSkillOn = async (
+  store: SessionStore,
+  sessionId: string,
+  skillName: string,
+  isOn: boolean,
+): Promise<SessionMeta> => {
+  const existing = (await getSessionMeta(store, sessionId)) ?? (await createSession(store, sessionId));
+  const onSkills = isOn
+    ? Array.from(new Set([...existing.onSkills, skillName]))
+    : existing.onSkills.filter((s) => s !== skillName);
+
+  return saveSessionMeta(store, {
+    ...existing,
+    onSkills,
+  });
+};
+
+export const clearSessionOnSkills = async (
+  store: SessionStore,
+  sessionId: string,
+): Promise<SessionMeta> => {
+  const existing = (await getSessionMeta(store, sessionId)) ?? (await createSession(store, sessionId));
+  return saveSessionMeta(store, {
+    ...existing,
+    onSkills: [],
   });
 };
 

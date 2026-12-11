@@ -32,6 +32,7 @@ export interface PolicyFlags {
 
 export interface PolicyEvalContext {
   readonly cwd?: string;
+  readonly allowedDirs?: readonly string[];
   readonly args?: Readonly<Record<string, unknown>>;
 }
 
@@ -77,7 +78,20 @@ const looksLikeHomeRef = (token: string): boolean =>
   token.toUpperCase().includes("$ENV:USERPROFILE") ||
   token.toUpperCase().includes("%USERPROFILE%");
 
-const analyzeToken = (token: string, cwd: string): BashAnalysis | null => {
+const isPathInsideAnyDir = (
+  targetPath: string,
+  baseDir: string,
+  extraAllowedDirs: readonly string[] = [],
+): boolean => {
+  if (isPathInsideDir(targetPath, baseDir)) return true;
+  return extraAllowedDirs.some((dir) => isPathInsideDir(targetPath, dir));
+};
+
+const analyzeToken = (
+  token: string,
+  cwd: string,
+  extraAllowedDirs: readonly string[] = [],
+): BashAnalysis | null => {
   if (looksLikeHomeRef(token)) {
     return {
       requiresPermission: true,
@@ -92,7 +106,7 @@ const analyzeToken = (token: string, cwd: string): BashAnalysis | null => {
     token.includes("/../") ||
     token.includes("\\..\\")
   ) {
-    if (!isPathInsideDir(token, cwd)) {
+    if (!isPathInsideAnyDir(token, cwd, extraAllowedDirs)) {
       return {
         requiresPermission: true,
         reason: `Relative path "${token}" escapes workspace`,
@@ -100,7 +114,7 @@ const analyzeToken = (token: string, cwd: string): BashAnalysis | null => {
     }
   }
 
-  if (looksLikeAbsoluteFsPath(token) && !isPathInsideDir(token, cwd)) {
+  if (looksLikeAbsoluteFsPath(token) && !isPathInsideAnyDir(token, cwd, extraAllowedDirs)) {
     return {
       requiresPermission: true,
       reason: `Absolute path "${token}" is outside workspace`,
@@ -114,6 +128,7 @@ const analyzeSegment = (
   segment: string,
   cwd: string,
   sensitiveSet: ReadonlySet<string>,
+  extraAllowedDirs: readonly string[] = [],
 ): BashAnalysis | null => {
   const tokens = tokenizeShell(segment);
   const firstCmd = tokens.find((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
@@ -128,7 +143,7 @@ const analyzeSegment = (
   }
 
   return tokens
-    .map((token) => analyzeToken(token, cwd))
+    .map((token) => analyzeToken(token, cwd, extraAllowedDirs))
     .find((res): res is BashAnalysis => res !== null) ?? null;
 };
 
@@ -136,6 +151,7 @@ export const analyzeBashCommand = (
   command: string,
   cwd: string,
   sensitiveCommands: readonly string[] = DEFAULT_SENSITIVE_COMMANDS,
+  extraAllowedDirs: readonly string[] = [],
 ): BashAnalysis => {
   const cleaned = stripUrls(command);
   const sensitiveSet = new Set(sensitiveCommands.map((c) => c.toLowerCase()));
@@ -146,7 +162,7 @@ export const analyzeBashCommand = (
     .filter((s) => s.length > 0);
 
   const flagged = segments
-    .map((segment) => analyzeSegment(segment, cwd, sensitiveSet))
+    .map((segment) => analyzeSegment(segment, cwd, sensitiveSet, extraAllowedDirs))
     .find((res): res is BashAnalysis => res !== null);
 
   return flagged ?? { requiresPermission: false };
@@ -183,6 +199,7 @@ export const evaluateToolPolicy = (
         context.args.command,
         context.cwd,
         config.sensitiveCommands ?? DEFAULT_SENSITIVE_COMMANDS,
+        context.allowedDirs ?? [],
       );
       return analysis.requiresPermission ? "ask" : "allow";
     }

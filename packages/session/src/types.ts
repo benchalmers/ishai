@@ -15,6 +15,7 @@ export const SessionMetaSchema = z.object({
   headSubId: z.string().nullable(),
   enabledSkills: z.array(z.string()).default([]),
   disabledSkills: z.array(z.string()).default([]),
+  onSkills: z.array(z.string()).default([]),
   pendingQuestion: PendingQuestionSchema.nullable().default(null),
 });
 

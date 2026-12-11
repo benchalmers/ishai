@@ -153,9 +153,11 @@ ishai agents-md [--cwd <dir>]
 
 # Skills management & execution
 ishai skills list [--session <id>]
-ishai skills generate [--session <id>]        # Emit system prompt fragment for active skills
-ishai skills on <skill> [<session>]           # Enable a skill for a session (or globally)
-ishai skills off <skill> [<session>]          # Disable a skill for a session (or globally)
+ishai skills generate [--session <id>]        # Emit system prompt fragment (headers for enabled, full body for 'on')
+ishai skills enable <skill> [<session>]       # Enable a skill (discoverable, header in prompt)
+ishai skills disable <skill> [<session>]      # Disable a skill (hidden from discovery and prompt)
+ishai skills on <skill> [<session>]           # Turn a skill ON (full SKILL.md + subfolder/script access; cleared on compact)
+ishai skills off <skill> [<session>]          # Turn a skill OFF (back to header-only when enabled)
 ishai skills exec <skill> <script> [args...]  # Run a script provided by a skill
 ```
 

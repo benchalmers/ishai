@@ -21,6 +21,7 @@ export interface BuiltinToolDeps {
     args: readonly string[],
     options: { readonly cwd: string; readonly configDir?: string },
   ) => Promise<{ readonly stdout: string; readonly stderr: string; readonly exitCode: number }>;
+  readonly activateSkill?: (name: string) => Promise<string>;
   readonly shell?: string;
 }
 
@@ -185,6 +186,19 @@ const createAskQuestionTool = (
   },
 });
 
+const createSkillOnTool = (
+  activateSkill: (name: string) => Promise<string>,
+): ToolDefinition<{ readonly name: string }> => ({
+  name: "skill_on",
+  description:
+    "Turn an enabled skill ON for the current session (until compaction). Returns the full SKILL.md instructions, skill directory path, and available files/scripts, and unlocks reading subfolders and executing scripts inside that skill.",
+  category: "read",
+  inputSchema: z.object({
+    name: z.string().min(1),
+  }),
+  execute: async ({ name }) => activateSkill(name),
+});
+
 export const createBuiltinTools = (
   deps: BuiltinToolDeps,
 ): readonly ToolDefinition[] => [
@@ -197,4 +211,7 @@ export const createBuiltinTools = (
   createBashTool(deps.shell) as unknown as ToolDefinition,
   createIshaiTool(deps.runIshai) as unknown as ToolDefinition,
   createAskQuestionTool(deps.askQuestion) as unknown as ToolDefinition,
+  ...(deps.activateSkill
+    ? [createSkillOnTool(deps.activateSkill) as unknown as ToolDefinition]
+    : []),
 ];

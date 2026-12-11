@@ -11,7 +11,12 @@ import {
   renderSystemPrompt,
   runSkillScript,
 } from "@ishai/prompts";
-import { createSessionStore, getSessionMeta, setSessionSkill } from "@ishai/session";
+import {
+  createSessionStore,
+  getSessionMeta,
+  setSessionSkill,
+  setSessionSkillOn,
+} from "@ishai/session";
 import { CLI_MESSAGES } from "../messages.js";
 import type { CliRuntimeDeps, GlobalCliOptions } from "../types.js";
 
@@ -66,6 +71,7 @@ export const registerPromptAndSkillCommands = (
         skills: generateSkillsPrompt(skills, {
           enabled: sessionMeta?.enabledSkills ?? config.skills.enabled,
           disabled: sessionMeta?.disabledSkills ?? config.skills.disabled,
+          on: [...config.skills.on, ...(sessionMeta?.onSkills ?? [])],
         }),
         env: buildEnvSummary(deps.cwd, { shell: config.tools.shell }),
       });
@@ -109,11 +115,12 @@ export const registerPromptAndSkillCommands = (
       const out = generateSkillsPrompt(skills, {
         enabled: sessionMeta?.enabledSkills ?? config.skills.enabled,
         disabled: sessionMeta?.disabledSkills ?? config.skills.disabled,
+        on: [...config.skills.on, ...(sessionMeta?.onSkills ?? [])],
       });
       deps.stdout.write(`${out}\n`);
     });
 
-  const toggleSkill = async (
+  const toggleSkillEnabled = async (
     skillName: string,
     sessionId: string | undefined,
     enabled: boolean,
@@ -135,19 +142,52 @@ export const registerPromptAndSkillCommands = (
 
     await saveConfig(area, {
       ...config,
-      skills: { enabled: enabledList, disabled: disabledList },
+      skills: { ...config.skills, enabled: enabledList, disabled: disabledList },
+    });
+  };
+
+  const toggleSkillOn = async (
+    skillName: string,
+    sessionId: string | undefined,
+    isOn: boolean,
+  ): Promise<void> => {
+    const area = await openArea();
+    if (sessionId) {
+      const store = createSessionStore(area.stateDir);
+      await setSessionSkillOn(store, sessionId, skillName, isOn);
+      return;
+    }
+
+    const config = await loadConfig(area);
+    const onList = isOn
+      ? Array.from(new Set([...config.skills.on, skillName]))
+      : config.skills.on.filter((s) => s !== skillName);
+
+    await saveConfig(area, {
+      ...config,
+      skills: { ...config.skills, on: onList },
     });
   };
 
   skillsCmd
+    .command("enable <skill> [session]")
+    .description("Enable a skill (discoverable, header included in prompt) globally or for a session")
+    .action(async (skill: string, session?: string) => toggleSkillEnabled(skill, session, true));
+
+  skillsCmd
+    .command("disable <skill> [session]")
+    .description("Disable a skill (excluded from discovery and prompt) globally or for a session")
+    .action(async (skill: string, session?: string) => toggleSkillEnabled(skill, session, false));
+
+  skillsCmd
     .command("on <skill> [session]")
-    .description("Enable a skill globally or for a specific session")
-    .action(async (skill: string, session?: string) => toggleSkill(skill, session, true));
+    .description("Turn a skill ON (full SKILL.md + subfolder/script access) globally or for a session")
+    .action(async (skill: string, session?: string) => toggleSkillOn(skill, session, true));
 
   skillsCmd
     .command("off <skill> [session]")
-    .description("Disable a skill globally or for a specific session")
-    .action(async (skill: string, session?: string) => toggleSkill(skill, session, false));
+    .description("Turn a skill OFF (back to header-only when enabled) globally or for a session")
+    .action(async (skill: string, session?: string) => toggleSkillOn(skill, session, false));
 
   skillsCmd
     .command("exec <skill> <script> [args...]")

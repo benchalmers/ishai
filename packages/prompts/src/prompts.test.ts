@@ -7,6 +7,7 @@ import {
   discoverAgentsMd,
   discoverSkills,
   generateSkillsPrompt,
+  parseLeadingSkillCommand,
   renderSystemPrompt,
   runSkillScript,
 } from "./index.js";
@@ -58,12 +59,29 @@ describe("@ishai/prompts", () => {
       expect(skills[0]?.name).toBe("greeter");
       expect(skills[0]?.description).toBe("Greet users warmly");
 
-      const prompt = generateSkillsPrompt(skills, { disabled: [] });
-      expect(prompt).toContain("greeter");
-      expect(prompt).toContain("Always greet the user.");
+      // Enabled by default -> header only (not full body)
+      const headerOnlyPrompt = generateSkillsPrompt(skills, { disabled: [] });
+      expect(headerOnlyPrompt).toContain("greeter");
+      expect(headerOnlyPrompt).toContain("Greet users warmly");
+      expect(headerOnlyPrompt).not.toContain("Always greet the user.");
 
-      const filteredPrompt = generateSkillsPrompt(skills, { disabled: ["greeter"] });
+      // Turned 'on' -> includes full SKILL.md body and skill directory
+      const onPrompt = generateSkillsPrompt(skills, { disabled: [], on: ["greeter"] });
+      expect(onPrompt).toContain("greeter");
+      expect(onPrompt).toContain("Always greet the user.");
+      expect(onPrompt).toContain(skillDir);
+
+      // Disabled -> excluded completely (even header)
+      const filteredPrompt = generateSkillsPrompt(skills, { disabled: ["greeter"], on: ["greeter"] });
+      expect(filteredPrompt).not.toContain("greeter");
       expect(filteredPrompt).not.toContain("Always greet the user.");
+
+      // Slash command parser matches leading /<skill> for enabled skills
+      const parsed = parseLeadingSkillCommand("/greeter say hello to Ben", skills);
+      expect(parsed?.skill.name).toBe("greeter");
+      expect(parsed?.remainingInput).toBe("say hello to Ben");
+      expect(parseLeadingSkillCommand("/unknown do thing", skills)).toBeNull();
+      expect(parseLeadingSkillCommand("normal prompt /greeter", skills)).toBeNull();
 
       const execResult = await runSkillScript(skills[0]!, "hello.mjs", ["Ben"]);
       expect(execResult.exitCode).toBe(0);

@@ -98,25 +98,28 @@ export const createGlobTool = (): ToolDefinition<{
 export const createGrepTool = (): ToolDefinition<{
   readonly pattern: string;
   readonly include?: string;
+  readonly cwd?: string;
   readonly caseInsensitive?: boolean;
   readonly maxResults?: number;
 }> => ({
   name: "grep",
-  description: "Search file contents in the workspace using a regular expression and return matching file:line: text entries.",
+  description: "Search file contents in the workspace (or an optional directory) using a regular expression and return matching file:line: text entries.",
   category: "read",
   inputSchema: z.object({
     pattern: z.string().min(1),
     include: z.string().optional(),
+    cwd: z.string().optional(),
     caseInsensitive: z.boolean().optional(),
     maxResults: z.number().int().positive().optional(),
   }),
-  execute: async ({ pattern, include, caseInsensitive, maxResults }, ctx) => {
+  execute: async ({ pattern, include, cwd, caseInsensitive, maxResults }, ctx) => {
+    const baseDir = cwd ? resolve(ctx.cwd, cwd) : ctx.cwd;
     const flags = caseInsensitive ? "i" : "";
     const matcher = new RegExp(pattern, flags);
     const includeRegex = include ? includeToRegExp(include) : null;
     const limit = maxResults ?? 100;
 
-    const allFiles = await walkFiles(ctx.cwd, ctx.cwd, 2000);
+    const allFiles = await walkFiles(baseDir, baseDir, 2000);
     const candidateFiles = includeRegex
       ? allFiles.filter((f) => includeRegex.test(f))
       : allFiles;
@@ -124,7 +127,7 @@ export const createGrepTool = (): ToolDefinition<{
     const matchLists = await Promise.all(
       candidateFiles.map(async (relPath): Promise<readonly string[]> => {
         try {
-          const content = await readFile(join(ctx.cwd, relPath), "utf8");
+          const content = await readFile(join(baseDir, relPath), "utf8");
           if (content.includes("\u0000")) return [];
           return content
             .split("\n")

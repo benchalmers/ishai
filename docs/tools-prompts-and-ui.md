@@ -17,6 +17,7 @@ All built-in tools are registered through the `plugish` tool hook so plugins can
 | `bash` | Mutating | Execute shell commands with captured stdout/stderr and exit code (configurable via `tools.shell`; explicitly declares active OS shell and `cwd` behavior). |
 | `ishai` | Orchestration | Invoke `ishai` subcommands or spawn isolated/branched sub-agent runs (`ishai agent --new` / `--from`) inheriting `--config` and lineage metadata. |
 | `ask_question` | Interactive | Present a structured multiple-choice question to the user (with a built-in *"Let agent decide"* option). |
+| `skill_on` | Read-only | Turn an enabled skill **on** for the current session (until compaction), returning its full `SKILL.md` body, directory path, and file/script list while unlocking subfolder read and script execution access. |
 | `codemode` | Orchestration | Execute an async JavaScript snippet in an `acorn`-validated `node:vm` sandbox with async `tools.*` bindings returning `Promise<string>` and optional per-call `timeoutMs` (each call still enforced by workspace sandbox & policy). |
 | `subagent_*` | Orchestration | Delegate parallel background `ishai agent --new` subagents (`subagent_spawn`, `subagent_status`, `subagent_wait`, `subagent_steer`, `subagent_cleanup`) with optional isolated git worktrees (`worktree: true`). |
 
@@ -56,12 +57,20 @@ Each component can be run standalone for inspection or Unix piping:
 
 ## `.agents/` Folder & Skills Support
 
-`ishai` follows the `.agents/` convention:
+`ishai` follows the `.agents/` convention and distinguishes between a skill being **enabled** and being **on**:
 
-- Discovers `AGENTS.md` files from `~/.agents/AGENTS.md` and project ancestors up to the current working directory.
-- Discovers skills from `~/.agents/skills/` and `<project>/.agents/skills/` (each skill containing a `SKILL.md` and optional helper scripts).
-- **Per-session skill toggles**: `ishai skills on <skill> [<session>]` and `ishai skills off <skill> [<session>]` enable or disable skills cleanly in session metadata (or globally in `hconfig` when no session is specified).
-- **Skill script execution**: `ishai skills exec <skill> <script> [args...]` runs bundled skill scripts in a predictable environment.
+- **Discovery**: Discovers `AGENTS.md` files from `~/.agents/AGENTS.md` and project ancestors up to `cwd`, and discovers skills from `~/.agents/skills/` and `<project>/.agents/skills/` (each skill containing a `SKILL.md` and optional subfolders/scripts).
+- **Enabled (default for discovered skills)**:
+  - Discoverable by `ishai` and listed in the `{{skills}}` prompt using **header metadata only** (`name` and `description` from `SKILL.md` frontmatter).
+  - Controlled via `ishai skills enable | disable <skill> [<session>]` or `skills.enabled` / `skills.disabled` in `hconfig`.
+- **On (off by default)**:
+  - Includes the **entire `SKILL.md` body** in `{{skills}}`, and unlocks **reading subfolders** and **executing bundled scripts** inside the skill directory (even when the skill lives outside `cwd`, e.g. under `~/.agents/skills/`).
+  - Turned **on** for the current session (until the session is compacted/compressed) in three ways:
+    1. The agent calls the built-in `skill_on` tool with `{ name }`.
+    2. The user starts an `ishai agent` prompt with `/<skill-name>` (e.g. `ishai agent "/audit check auth.ts"`).
+    3. Explicitly via `ishai skills on <skill> [<session>]` (or `skills.on` in `hconfig`).
+  - Automatically cleared back to header-only when the session is compacted (`ishai compact` or auto-compaction).
+- **Skill script execution**: `ishai skills exec <skill> <script> [args...]` runs bundled skill scripts standalone.
 
 ## Interactive Multiple-Choice Question UI (`@ishai/ui`)
 

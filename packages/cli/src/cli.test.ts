@@ -141,17 +141,33 @@ describe("@ishai/cli integration", () => {
       const agentsRes = await runCli(["--config", cfg, "agents-md"], { cwd: dir });
       expect(agentsRes.stdout).toContain("PROJECT RULE 1");
 
+      // Enabled by default -> header only (not full body)
       const skillsGen = await runCli(["--config", cfg, "skills", "generate"], { cwd: dir });
-      expect(skillsGen.stdout).toContain("Check security.");
+      expect(skillsGen.stdout).toContain("audit");
+      expect(skillsGen.stdout).toContain("Audit code");
+      expect(skillsGen.stdout).not.toContain("Check security.");
 
       const skillsList = await runCli(["--config", cfg, "skills", "list", "--json"], { cwd: dir });
       expect(skillsList.stdout).toContain("audit");
       const skillsListText = await runCli(["--config", cfg, "skills", "list"], { cwd: dir });
       expect(skillsListText.stdout).toContain("audit");
 
+      // Turning skill 'on' includes full SKILL.md body
+      await runCli(["--config", cfg, "skills", "on", "audit"], { cwd: dir });
+      const skillsGenOn = await runCli(["--config", cfg, "skills", "generate"], { cwd: dir });
+      expect(skillsGenOn.stdout).toContain("Check security.");
+
+      // Turning skill 'off' returns to header-only
       await runCli(["--config", cfg, "skills", "off", "audit"], { cwd: dir });
       const skillsGenOff = await runCli(["--config", cfg, "skills", "generate"], { cwd: dir });
+      expect(skillsGenOff.stdout).toContain("audit");
       expect(skillsGenOff.stdout).not.toContain("Check security.");
+
+      // Disabling removes even header
+      await runCli(["--config", cfg, "skills", "disable", "audit"], { cwd: dir });
+      const skillsGenDisabled = await runCli(["--config", cfg, "skills", "generate"], { cwd: dir });
+      expect(skillsGenDisabled.stdout).not.toContain("audit");
+      await runCli(["--config", cfg, "skills", "enable", "audit"], { cwd: dir });
       await runCli(["--config", cfg, "skills", "on", "audit"], { cwd: dir });
 
       const skillExec = await runCli(["--config", cfg, "skills", "exec", "audit", "check.mjs"], {
@@ -930,6 +946,159 @@ describe("@ishai/cli integration", () => {
       );
       expect(runOverridden.stderr).not.toContain("[debug");
       expect(runOverridden.stdout).toBe("plain-reply");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports enabled vs on skills via /<skill> prefix, skill_on tool, subfolder access, and compaction reset", async () => {
+    const dir = await makeTempDir();
+    try {
+      const home = join(dir, "home");
+      const work = join(dir, "work");
+      const cfg = join(dir, "cfg");
+      const skillDir = join(home, ".agents", "skills", "audit");
+      await mkdir(join(skillDir, "scripts"), { recursive: true });
+      await mkdir(join(skillDir, "refs"), { recursive: true });
+      await mkdir(work, { recursive: true });
+      await writeFile(
+        join(skillDir, "SKILL.md"),
+        "---\nname: audit\ndescription: Security audit helper\n---\nFULL AUDIT INSTRUCTIONS",
+      );
+      await writeFile(join(skillDir, "refs", "checklist.txt"), "CHECKLIST-OK");
+      await writeFile(join(skillDir, "scripts", "run.mjs"), "console.log('SKILL-SCRIPT-OK');");
+
+      await runCli(
+        [
+          "--config",
+          cfg,
+          "provider",
+          "add",
+          "mock",
+          "--type",
+          "openai-compat",
+          "--base-url",
+          "https://example.com/v1",
+          "--default-model",
+          "mock-1",
+        ],
+        { cwd: work, homeDir: home },
+      );
+      await runCli(["--config", cfg, "provider", "default", "mock"], { cwd: work, homeDir: home });
+
+      // 1. Default agent turn: skill is enabled (header only), NOT on (no full body)
+      let seenSys1 = "";
+      await runCli(["--config", cfg, "agent", "--no-verify-completion", "hello"], {
+        cwd: work,
+        homeDir: home,
+        overrides: {
+          createLlm: () => async ({ systemPrompt, onTextDelta }) => {
+            seenSys1 = systemPrompt;
+            onTextDelta("hi");
+            return { text: "hi", toolCalls: [] };
+          },
+        },
+      });
+      expect(seenSys1).toContain("Security audit helper");
+      expect(seenSys1).not.toContain("FULL AUDIT INSTRUCTIONS");
+
+      // 2. Agent calls skill_on tool -> returns full SKILL.md and unlocks reading subfolder & running script in external skillDir
+      let toolStep = 0;
+      const toolRun = await runCli(
+        ["--config", cfg, "agent", "--json", "--no-verify-completion", "activate audit and run it"],
+        {
+          cwd: work,
+          homeDir: home,
+          overrides: {
+            createLlm: () => async ({ onTextDelta }) => {
+              toolStep += 1;
+              if (toolStep === 1) {
+                return {
+                  text: "",
+                  toolCalls: [{ id: "tc-on", name: "skill_on", args: { name: "audit" } }],
+                };
+              }
+              if (toolStep === 2) {
+                return {
+                  text: "",
+                  toolCalls: [
+                    { id: "tc-read", name: "read", args: { path: join(skillDir, "refs", "checklist.txt") } },
+                    { id: "tc-exec", name: "bash", args: { command: `node "${join(skillDir, "scripts", "run.mjs")}"` } },
+                  ],
+                };
+              }
+              onTextDelta("audited");
+              return { text: "audited", toolCalls: [] };
+            },
+          },
+        },
+      );
+      const parsedToolRun = JSON.parse(toolRun.stdout) as {
+        sessionId: string;
+        toolResults: Array<{ name: string; isError: boolean; output: string }>;
+      };
+      expect(parsedToolRun.toolResults[0]?.name).toBe("skill_on");
+      expect(parsedToolRun.toolResults[0]?.isError).toBe(false);
+      expect(parsedToolRun.toolResults[0]?.output).toContain("FULL AUDIT INSTRUCTIONS");
+      expect(parsedToolRun.toolResults[1]?.output).toContain("CHECKLIST-OK");
+      expect(parsedToolRun.toolResults[2]?.isError).toBe(false);
+      expect(parsedToolRun.toolResults[2]?.output).toContain("SKILL-SCRIPT-OK");
+
+      // 3. Subsequent turn in same session still has full body in system prompt
+      let seenSys2 = "";
+      await runCli(["--config", cfg, "agent", "--no-verify-completion", "follow up"], {
+        cwd: work,
+        homeDir: home,
+        overrides: {
+          createLlm: () => async ({ systemPrompt, onTextDelta }) => {
+            seenSys2 = systemPrompt;
+            onTextDelta("ok");
+            return { text: "ok", toolCalls: [] };
+          },
+        },
+      });
+      expect(seenSys2).toContain("FULL AUDIT INSTRUCTIONS");
+
+      // 4. Compacting the session clears 'on' skills
+      await runCli(["--config", cfg, "compact"], {
+        cwd: work,
+        homeDir: home,
+        overrides: {
+          streamCat: async () => "compacted summary",
+        },
+      });
+      let seenSysAfterCompact = "";
+      await runCli(["--config", cfg, "agent", "--no-verify-completion", "after compact"], {
+        cwd: work,
+        homeDir: home,
+        overrides: {
+          createLlm: () => async ({ systemPrompt, onTextDelta }) => {
+            seenSysAfterCompact = systemPrompt;
+            onTextDelta("ok");
+            return { text: "ok", toolCalls: [] };
+          },
+        },
+      });
+      expect(seenSysAfterCompact).toContain("Security audit helper");
+      expect(seenSysAfterCompact).not.toContain("FULL AUDIT INSTRUCTIONS");
+
+      // 5. Typing '/audit ...' at the start of an agent prompt turns it back 'on'
+      let seenSysSlash = "";
+      let seenUserSlash = "";
+      await runCli(["--config", cfg, "agent", "--no-verify-completion", "/audit inspect app"], {
+        cwd: work,
+        homeDir: home,
+        overrides: {
+          createLlm: () => async ({ systemPrompt, messages, onTextDelta }) => {
+            seenSysSlash = systemPrompt;
+            seenUserSlash = messages[messages.length - 1]?.content ?? "";
+            onTextDelta("slash-ok");
+            return { text: "slash-ok", toolCalls: [] };
+          },
+        },
+      });
+      expect(seenSysSlash).toContain("FULL AUDIT INSTRUCTIONS");
+      expect(seenUserSlash).toBe("inspect app");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

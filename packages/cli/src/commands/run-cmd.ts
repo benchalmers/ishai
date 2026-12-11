@@ -21,8 +21,11 @@ import {
   buildEnvSummary,
   discoverAgentsMd,
   discoverSkills,
+  filterActiveSkills,
   formatAgentsMd,
   generateSkillsPrompt,
+  listSkillFiles,
+  parseLeadingSkillCommand,
   renderSystemPrompt,
 } from "@ishai/prompts";
 import {
@@ -45,6 +48,7 @@ import {
   hasAbortSignal,
   nodesToChatMessages,
   setPendingQuestion,
+  setSessionSkillOn,
 } from "@ishai/session";
 import { createBuiltinTools, evaluateToolPolicy } from "@ishai/tools";
 import { createCodemodePlugin } from "@ishai/codemode";
@@ -282,7 +286,7 @@ export const registerRunCommands = (
           stateDir: area.stateDir,
         });
 
-        const userInput = await resolveTextInput(inputArg, deps.cwd, deps.stdin, {
+        const rawUserInput = await resolveTextInput(inputArg, deps.cwd, deps.stdin, {
           allowLiteralString: true,
         });
 
@@ -296,6 +300,33 @@ export const registerRunCommands = (
             : last
               ? (await getSessionMeta(store, last.sessionId)) ?? (await createSession(store, last.sessionId))
               : await createSession(store);
+
+        const discoveredSkills = await discoverSkills({ cwd: deps.cwd, homeDir: deps.homeDir });
+        const skillFilter = {
+          enabled: [...config.skills.enabled, ...sessionMeta.enabledSkills],
+          disabled: [...config.skills.disabled, ...sessionMeta.disabledSkills],
+        };
+        const enabledSkills = filterActiveSkills(discoveredSkills, skillFilter);
+        const enabledSkillByName = new Map(enabledSkills.map((s) => [s.name, s] as const));
+        const onSkillNames = new Set<string>([
+          ...config.skills.on,
+          ...sessionMeta.onSkills,
+        ]);
+
+        const leadingSkill = parseLeadingSkillCommand(rawUserInput, enabledSkills);
+        if (leadingSkill) {
+          onSkillNames.add(leadingSkill.skill.name);
+          await setSessionSkillOn(store, sessionMeta.sessionId, leadingSkill.skill.name, true);
+          debug.log("skills", "activated skill via slash prefix", {
+            skill: leadingSkill.skill.name,
+            dir: leadingSkill.skill.dir,
+          });
+        }
+        const userInput = leadingSkill
+          ? leadingSkill.remainingInput.length > 0
+            ? leadingSkill.remainingInput
+            : `Follow the activated "${leadingSkill.skill.name}" skill instructions.`
+          : rawUserInput;
 
         const parentSubId = opts.from ?? sessionMeta.headSubId;
         const branchNodes = await getBranchHistory(store, sessionMeta.sessionId, parentSubId);
@@ -357,6 +388,25 @@ export const registerRunCommands = (
 
             const tools = createBuiltinTools({
               shell: config.tools.shell,
+              activateSkill: async (skillName) => {
+                const skill = enabledSkillByName.get(skillName);
+                if (!skill) {
+                  throw new Error(`Skill "${skillName}" is not found or not enabled.`);
+                }
+                onSkillNames.add(skill.name);
+                await setSessionSkillOn(store, sessionMeta.sessionId, skill.name, true);
+                const files = await listSkillFiles(skill.dir);
+                const fileSection =
+                  files.length > 0
+                    ? `\n\n### Files & Scripts in \`${skill.dir}\`\n${files.map((f) => `- ${f}`).join("\n")}`
+                    : "";
+                return [
+                  `Skill "${skill.name}" is now ON for this session (until compaction).`,
+                  `Directory: ${skill.dir} (subfolders are readable and scripts are executable)`,
+                  "",
+                  skill.body,
+                ].join("\n") + fileSection;
+              },
               askQuestion: async (prompt) => {
                 const handler = services.registry.getQuestionUi() ?? defaultQuestionUi;
                 return handler(prompt);
@@ -390,7 +440,12 @@ export const registerRunCommands = (
           args: Readonly<Record<string, unknown>>,
         ): Promise<"allow" | "deny"> => {
           // Codemode and subagent tools enforce policy on their own inner/child tool calls
-          if (tool.name === "codemode" || tool.name.startsWith("subagent_")) return "allow";
+          if (tool.name === "codemode" || tool.name === "skill_on" || tool.name.startsWith("subagent_")) {
+            return "allow";
+          }
+          const allowedSkillDirs = Array.from(onSkillNames)
+            .map((name) => enabledSkillByName.get(name)?.dir)
+            .filter((d): d is string => Boolean(d));
           const action = evaluateToolPolicy(
             tool.name,
             tool.category,
@@ -400,7 +455,7 @@ export const registerRunCommands = (
               readonly: opts.readonly ?? config.tools.readonly,
               yolo: opts.yolo ?? globals.yolo ?? config.tools.yolo,
             },
-            { cwd: deps.cwd, args },
+            { cwd: deps.cwd, allowedDirs: allowedSkillDirs, args },
           );
           if (action === "allow" || action === "deny") return action;
           if (!deps.isTTY) return "deny";
@@ -560,7 +615,6 @@ export const registerRunCommands = (
               : opts.system ?? config.prompts.systemTemplate;
 
             const agentsEntries = await discoverAgentsMd({ cwd: deps.cwd, homeDir: deps.homeDir });
-            const skills = await discoverSkills({ cwd: deps.cwd, homeDir: deps.homeDir });
 
             const customVarEntries = await Promise.all(
               Object.entries(kernel.registry.listPromptVariables()).map(
@@ -573,9 +627,9 @@ export const registerRunCommands = (
 
             return renderSystemPrompt(template, {
               agents_md: formatAgentsMd(agentsEntries),
-              skills: generateSkillsPrompt(skills, {
-                enabled: [...config.skills.enabled, ...sessionMeta.enabledSkills],
-                disabled: [...config.skills.disabled, ...sessionMeta.disabledSkills],
+              skills: generateSkillsPrompt(discoveredSkills, {
+                ...skillFilter,
+                on: Array.from(onSkillNames),
               }),
               env: buildEnvSummary(deps.cwd, { shell: config.tools.shell }),
               ...Object.fromEntries(customVarEntries),
@@ -649,6 +703,12 @@ export const registerRunCommands = (
             );
             effectiveParentSubId = summaryNode.subId;
             effectiveHistory = nodesToChatMessages([summaryNode]);
+            onSkillNames.clear();
+            config.skills.on.forEach((name) => onSkillNames.add(name));
+            if (leadingSkill) {
+              onSkillNames.add(leadingSkill.skill.name);
+              await setSessionSkillOn(store, sessionMeta.sessionId, leadingSkill.skill.name, true);
+            }
           }
 
           const llm = deps.createLlm

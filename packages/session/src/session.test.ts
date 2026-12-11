@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   appendNode,
   clearAbortSignal,
+  clearSessionOnSkills,
   compactSession,
   consumeSteering,
   createSession,
@@ -23,6 +24,7 @@ import {
   nodesToChatMessages,
   setPendingQuestion,
   setSessionSkill,
+  setSessionSkillOn,
 } from "./index.js";
 
 const makeTempDir = async (): Promise<string> =>
@@ -120,6 +122,7 @@ describe("@ishai/session", () => {
 
       await setSessionSkill(store, sessionId, "review", true);
       await setSessionSkill(store, sessionId, "lint", false);
+      await setSessionSkillOn(store, sessionId, "review", true);
 
       await setPendingQuestion(store, sessionId, {
         id: "q-1",
@@ -130,6 +133,7 @@ describe("@ishai/session", () => {
       const meta = await getSessionMeta(store, sessionId);
       expect(meta?.enabledSkills).toContain("review");
       expect(meta?.disabledSkills).toContain("lint");
+      expect(meta?.onSkills).toContain("review");
       expect(meta?.pendingQuestion?.id).toBe("q-1");
 
       await setPendingQuestion(store, sessionId, null);
@@ -150,13 +154,19 @@ describe("@ishai/session", () => {
       expect(msgs).toHaveLength(2);
       expect(estimateMessagesChars(msgs)).toBe(2);
 
-      // Compaction preserves raw nodes while compacting effective chat history
+      // Compaction preserves raw nodes while compacting effective chat history and clearing onSkills
       const summaryNode = await compactSession(
         store,
         sessionId,
         async (history) => `Summary of ${history.length} messages`,
       );
       expect(summaryNode.isCompactionSummary).toBe(true);
+      const afterCompactMeta = await getSessionMeta(store, sessionId);
+      expect(afterCompactMeta?.onSkills).toEqual([]);
+
+      await setSessionSkillOn(store, sessionId, "review", true);
+      await clearSessionOnSkills(store, sessionId);
+      expect((await getSessionMeta(store, sessionId))?.onSkills).toEqual([]);
 
       const postCompactNode = await appendNode(store, sessionId, {
         parentSubId: summaryNode.subId,
