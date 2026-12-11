@@ -44,6 +44,23 @@
 ### Milestone 2.3: Optional Web UI Plugin (`@ishai/plugin-webui`) (Implemented)
 - Pluggable HTTP Web UI (deployable locally or on `innsmouth` via `portish` using `PORT`) that overrides the default question UI and provides a visual session tree / branch browser (`ishai webui start`).
 
+## Planned — Token Efficiency & Context Management
+
+Identified from real-world multi-step agent runs (60+ steps) and tracked for future implementation:
+
+1. **Per-run / per-session tool schema filtering (MCP & subagents)**
+   - Every LLM turn currently sends all registered tool schemas (including unused MCP server tools and subagent orchestration tools).
+   - Add CLI flags (`--no-mcp`, `--mcp <server>`) and/or `ishai mcp enable | disable <server>` toggles, plus optional lazy MCP tool loading so unused tool schemas do not consume prompt tokens on every step.
+2. **Tool output caps & older-turn result pruning**
+   - Large tool results (15–25 KB file reads, multi-file `codemode` dumps, verbose command output) currently remain verbatim in message history for all subsequent turns, causing quadratic prompt-token growth.
+   - Add a sensible default `maxOutputChars` cap on `read`, `bash`, and `codemode` (with truncation notice and line-range hints), and mask/prune large tool results older than the last N turns (e.g., replacing 10+ KB results older than 6 turns with a compact placeholder).
+3. **Default `autoCompactChars` threshold**
+   - `agent.autoCompactChars` currently defaults to `0` (disabled). Choose and enable a sensible default threshold (e.g., 120k–160k chars) so long sessions automatically compact before context balloons.
+4. **Compact `codemode` return formatting**
+   - `codemode` currently wraps every result in pretty-printed JSON (`{ "value": "...", "logs": [] }`), adding escaping overhead on multiline strings. Return raw `value` directly when `logs` is empty and `value` is a string.
+5. **Reduce redundant post-write re-reads**
+   - Return concise confirmation metadata on `write` / `edit` (line count, byte count, or compact diff snippet) so the model does not immediately follow writes with full `read` calls.
+
 ## Quality Gates (Every Milestone)
 
 - Tests written before implementation (TDD).

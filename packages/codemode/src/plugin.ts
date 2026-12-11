@@ -24,15 +24,16 @@ export const createCodemodePlugin = (
       category: "orchestrate",
       inputSchema: z.object({
         code: z.string().min(1),
+        timeoutMs: z.number().int().positive().optional(),
       }),
-      execute: async ({ code }, ctx) => {
+      execute: async ({ code, timeoutMs }, ctx) => {
         const result = await executeCodemode({
           code,
           tools: services.registry.listTools(),
           cwd: ctx.cwd,
           sessionId: ctx.sessionId,
           configDir: ctx.configDir,
-          timeoutMs: options.timeoutMs,
+          timeoutMs: timeoutMs ?? options.timeoutMs,
           evaluatePolicy: options.evaluatePolicy,
         });
         return JSON.stringify(result, null, 2);

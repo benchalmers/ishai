@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  buildEnvSummary,
   discoverAgentsMd,
   discoverSkills,
   generateSkillsPrompt,
@@ -85,5 +86,12 @@ describe("@ishai/prompts", () => {
     expect(rendered).toContain("USE FUNCTIONAL TS");
     expect(rendered).toContain("SKILL: greeter");
     expect(rendered).toContain("os=test");
+
+    const envWin = buildEnvSummary("C:\\repo", { osPlatform: "win32" });
+    expect(envWin).toContain("cmd.exe");
+    expect(envWin).toContain("C:\\repo");
+
+    const envCustom = buildEnvSummary("/repo", { osPlatform: "linux", shell: "/bin/bash" });
+    expect(envCustom).toContain("/bin/bash");
   });
 });

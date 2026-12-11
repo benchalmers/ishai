@@ -45,6 +45,7 @@ export const DEFAULT_SENSITIVE_COMMANDS: readonly string[] = [
 export const ToolsConfigSchema = z.object({
   defaultPolicy: ToolPolicyActionSchema.default("ask"),
   workspaceSandbox: z.boolean().default(true),
+  shell: z.string().min(1).optional(),
   sensitiveCommands: z.array(z.string()).default([...DEFAULT_SENSITIVE_COMMANDS]),
   policy: z.record(ToolPolicyActionSchema).default({
     read: "allow",
@@ -60,6 +61,7 @@ export type ToolsConfig = z.infer<typeof ToolsConfigSchema>;
 
 export const DEFAULT_SYSTEM_TEMPLATE = [
   "You are ishai, a helpful, concise, and durable command-line AI agent.",
+  "When work remains to complete the user's request, call tools directly instead of ending your turn with narration only.",
   "",
   "{{agents_md}}",
   "",

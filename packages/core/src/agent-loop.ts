@@ -392,7 +392,7 @@ export const runAgentLoop = async (
       [...allToolResults, ...stepResults],
       [...updatedSteering, ...postSteer],
       nextUsage,
-      continuations,
+      0,
     );
   };
 

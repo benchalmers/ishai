@@ -317,4 +317,49 @@ describe("@ishai/core kernel & plugish integration", () => {
     expect(blockedCalls).toBe(1);
     expect(blockedRes.finalText).toBe("Need your credentials");
   });
+
+  it("resets consecutive continuation counter after productive tool calls", async () => {
+    const registry = createRegistry();
+    registry.registerTool({
+      name: "noop",
+      description: "no-op",
+      category: "read",
+      inputSchema: z.object({}),
+      execute: async () => "ok",
+    });
+
+    // maxContinuations = 1:
+    // step 1: narration-only -> continue (consecutive = 1)
+    // step 2: tool call -> resets consecutive = 0
+    // step 3: narration-only -> continue (consecutive = 1, still allowed!)
+    // step 4: final answer -> complete
+    let step = 0;
+    const result = await runAgentLoop({
+      sessionId: "sess-reset",
+      parentSubId: null,
+      systemPrompt: "sys",
+      history: [],
+      userInput: "Finish multi-part task",
+      registry,
+      cwd: process.cwd(),
+      maxContinuations: 1,
+      llm: async () => {
+        step += 1;
+        if (step === 1) return { text: "Starting part 1.", toolCalls: [] };
+        if (step === 2) return { text: "", toolCalls: [{ id: "tc-1", name: "noop", args: {} }] };
+        if (step === 3) return { text: "Starting part 2.", toolCalls: [] };
+        return { text: "All done!", toolCalls: [] };
+      },
+      verifyCompletion: async ({ assistantText }) =>
+        assistantText === "All done!"
+          ? { status: "complete" }
+          : { status: "continue", reason: "more work remains" },
+      evaluatePolicy: async () => "allow",
+      consumeSteering: async () => [],
+      onEvent: () => undefined,
+    });
+
+    expect(step).toBe(4);
+    expect(result.finalText).toBe("All done!");
+  });
 });

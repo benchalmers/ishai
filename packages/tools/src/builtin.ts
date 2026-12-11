@@ -1,5 +1,6 @@
 import { exec } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { platform } from "node:os";
 import { dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
@@ -20,6 +21,7 @@ export interface BuiltinToolDeps {
     args: readonly string[],
     options: { readonly cwd: string; readonly configDir?: string },
   ) => Promise<{ readonly stdout: string; readonly stderr: string; readonly exitCode: number }>;
+  readonly shell?: string;
 }
 
 const resolvePath = (cwd: string, target: string): string => resolve(cwd, target);
@@ -91,12 +93,24 @@ const createEditTool = (): ToolDefinition<{
   },
 });
 
-const createBashTool = (): ToolDefinition<{
+const describeShell = (shell?: string, osPlatform: string = platform()): string => {
+  if (shell) {
+    return `Execute a shell command in the working directory using ${shell}. Commands already run in the working directory.`;
+  }
+  if (osPlatform === "win32") {
+    return "Execute a shell command in the working directory using cmd.exe (Windows CMD syntax — use &&, dir, 2>nul; avoid POSIX syntax like ';', '2>/dev/null', heredocs, 'ls', or '/c/...' paths). Commands already run in the working directory.";
+  }
+  return "Execute a shell command in the working directory using /bin/sh. Commands already run in the working directory.";
+};
+
+const createBashTool = (
+  shell?: string,
+): ToolDefinition<{
   readonly command: string;
   readonly timeoutMs?: number;
 }> => ({
   name: "bash",
-  description: "Execute a shell command in the working directory.",
+  description: describeShell(shell),
   category: "exec",
   inputSchema: z.object({
     command: z.string().min(1),
@@ -108,6 +122,7 @@ const createBashTool = (): ToolDefinition<{
         cwd: ctx.cwd,
         timeout: timeoutMs ?? 30_000,
         maxBuffer: 1024 * 1024 * 5,
+        ...(shell ? { shell } : {}),
       });
       return [stdout, stderr].filter((s) => s.length > 0).join("\n");
     } catch (error) {
@@ -117,8 +132,9 @@ const createBashTool = (): ToolDefinition<{
         readonly code?: number;
         readonly message?: string;
       };
-      const combined = [err.stdout, err.stderr, err.message].filter(Boolean).join("\n");
-      throw new Error(`Command exited with code ${err.code ?? 1}:\n${combined}`);
+      const streams = [err.stdout?.trim(), err.stderr?.trim()].filter(Boolean);
+      const detail = streams.length > 0 ? streams.join("\n") : (err.message ?? String(error));
+      throw new Error(`Command exited with code ${err.code ?? 1}:\n${detail}`);
     }
   },
 });
@@ -178,7 +194,7 @@ export const createBuiltinTools = (
   createGlobTool() as unknown as ToolDefinition,
   createGrepTool() as unknown as ToolDefinition,
   createWebFetchTool() as unknown as ToolDefinition,
-  createBashTool() as unknown as ToolDefinition,
+  createBashTool(deps.shell) as unknown as ToolDefinition,
   createIshaiTool(deps.runIshai) as unknown as ToolDefinition,
   createAskQuestionTool(deps.askQuestion) as unknown as ToolDefinition,
 ];

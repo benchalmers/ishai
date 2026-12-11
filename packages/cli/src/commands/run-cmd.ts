@@ -340,6 +340,7 @@ export const registerRunCommands = (
             });
 
             const tools = createBuiltinTools({
+              shell: config.tools.shell,
               askQuestion: async (prompt) => {
                 const handler = services.registry.getQuestionUi() ?? defaultQuestionUi;
                 return handler(prompt);
@@ -555,7 +556,7 @@ export const registerRunCommands = (
                 enabled: [...config.skills.enabled, ...sessionMeta.enabledSkills],
                 disabled: [...config.skills.disabled, ...sessionMeta.disabledSkills],
               }),
-              env: buildEnvSummary(deps.cwd),
+              env: buildEnvSummary(deps.cwd, { shell: config.tools.shell }),
               ...Object.fromEntries(customVarEntries),
             });
           })();

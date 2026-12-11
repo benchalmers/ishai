@@ -23,6 +23,14 @@ const makeSampleTools = (): readonly ToolDefinition[] => [
     inputSchema: z.object({ command: z.string() }),
     execute: async ({ command }: { readonly command: string }) => `ran:${command}`,
   } as unknown as ToolDefinition,
+  {
+    name: "slow",
+    description: "Slow mock tool",
+    category: "read",
+    inputSchema: z.object({ ms: z.number() }),
+    execute: async ({ ms }: { readonly ms: number }) =>
+      new Promise<string>((resolve) => setTimeout(() => resolve("done"), ms)),
+  } as unknown as ToolDefinition,
 ];
 
 describe("@ishai/codemode", () => {
@@ -73,6 +81,8 @@ describe("@ishai/codemode", () => {
     expect(promptText).toContain("Code Mode");
     expect(promptText).toContain("tools.read");
     expect(promptText).toContain("tools.bash");
+    expect(promptText).toContain("Promise<string>");
+    expect(promptText).toContain("timeoutMs");
 
     const kernel = createIshaiKernel({ cwd: process.cwd() });
     kernel.register({
@@ -92,10 +102,18 @@ describe("@ishai/codemode", () => {
     expect(cmTool).toBeDefined();
 
     const output = await cmTool!.execute(
-      { code: `const x = await tools.read({ path: "hi.md" }); return x.toUpperCase();` },
+      { code: `const x = await tools.read({ path: "hi.md" }); return x.toUpperCase();`, timeoutMs: 5000 },
       { cwd: process.cwd() },
     );
     expect(output).toContain("FILE:HI.MD");
+
+    // Per-call timeoutMs overrides default plugin timeout
+    await expect(
+      cmTool!.execute(
+        { code: `return await tools.slow({ ms: 200 });`, timeoutMs: 30 },
+        { cwd: process.cwd() },
+      ),
+    ).rejects.toThrow(/timed out after 30ms/i);
 
     const promptVars = kernel.registry.listPromptVariables();
     const rendered = await promptVars.codemode?.({ cwd: process.cwd() });

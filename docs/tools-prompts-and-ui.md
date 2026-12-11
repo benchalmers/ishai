@@ -9,15 +9,15 @@ All built-in tools are registered through the `plugish` tool hook so plugins can
 | Tool | Category | Purpose |
 | --- | --- | --- |
 | `read` | Read-only | Read file contents (with optional line ranges). |
-| `glob` | Read-only | Cross-platform glob file discovery inside the workspace. |
-| `grep` | Read-only | Cross-platform regex content search returning `file:line: text`. |
+| `glob` | Read-only | Cross-platform glob file discovery inside the workspace (supports `**`, `*`, `?`, and `{a,b,c}` brace expansion). |
+| `grep` | Read-only | Cross-platform regex content search returning `file:line: text` (supports basename and brace `include` filters such as `*.tsx` or `*.{ts,tsx}`). |
 | `web_fetch` | Read-only | Fetch HTTP/HTTPS URLs and strip HTML to readable text/Markdown. |
 | `write` | Mutating | Create or overwrite files. |
 | `edit` | Mutating | Targeted text replacement inside existing files. |
-| `bash` | Mutating | Execute shell commands with captured stdout/stderr and exit code. |
+| `bash` | Mutating | Execute shell commands with captured stdout/stderr and exit code (configurable via `tools.shell`; explicitly declares active OS shell and `cwd` behavior). |
 | `ishai` | Orchestration | Invoke `ishai` subcommands or spawn isolated/branched sub-agent runs (`ishai agent --new` / `--from`) inheriting `--config` and lineage metadata. |
 | `ask_question` | Interactive | Present a structured multiple-choice question to the user (with a built-in *"Let agent decide"* option). |
-| `codemode` | Orchestration | Execute an async JavaScript snippet in an `acorn`-validated `node:vm` sandbox with async `tools.*` bindings for all active tools (each call still enforced by workspace sandbox & policy). |
+| `codemode` | Orchestration | Execute an async JavaScript snippet in an `acorn`-validated `node:vm` sandbox with async `tools.*` bindings returning `Promise<string>` and optional per-call `timeoutMs` (each call still enforced by workspace sandbox & policy). |
 | `subagent_*` | Orchestration | Delegate parallel background `ishai agent --new` subagents (`subagent_spawn`, `subagent_status`, `subagent_wait`, `subagent_steer`, `subagent_cleanup`) with optional isolated git worktrees (`worktree: true`). |
 
 ### Tool Permission Policy & Workspace Sandbox

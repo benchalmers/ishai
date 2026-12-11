@@ -162,16 +162,48 @@ describe("@ishai/tools", () => {
       expect(ranged).toBe("2\n3");
 
       // glob & grep tools
-      await mkdir(join(dir, "src"), { recursive: true });
+      await mkdir(join(dir, "src", "components"), { recursive: true });
       await writeFile(join(dir, "src", "app.ts"), "export const greet = () => 'hello ishai';\n");
+      await writeFile(join(dir, "src", "components", "Card.tsx"), "export const Card = () => 'hello card';\n");
+      await writeFile(join(dir, "src", "styles.css"), ".card { color: red; }\n");
+
       const globOut = await byName.glob!.execute({ pattern: "**/*.ts" }, ctx);
       expect(globOut).toBe("src/app.ts");
+
+      // glob brace expansion {ts,tsx}
+      const braceGlobOut = await byName.glob!.execute({ pattern: "src/**/*.{ts,tsx}" }, ctx);
+      expect(braceGlobOut.split("\n").sort()).toEqual([
+        "src/app.ts",
+        "src/components/Card.tsx",
+      ]);
+
+      // glob no-match returns explicit message instead of empty string
+      const emptyGlobOut = await byName.glob!.execute({ pattern: "**/*.rs" }, ctx);
+      expect(emptyGlobOut).toContain("no matches");
 
       const grepOut = await byName.grep!.execute(
         { pattern: "hello ishai", include: "**/*.ts" },
         ctx,
       );
       expect(grepOut).toContain("src/app.ts:1:");
+
+      // grep basename include (*.tsx, *.{ts,tsx}) matches nested files
+      const grepBasenameOut = await byName.grep!.execute(
+        { pattern: "hello card", include: "*.tsx" },
+        ctx,
+      );
+      expect(grepBasenameOut).toContain("src/components/Card.tsx:1:");
+
+      const grepBraceOut = await byName.grep!.execute(
+        { pattern: "hello", include: "*.{ts,tsx}" },
+        ctx,
+      );
+      expect(grepBraceOut).toContain("src/app.ts:1:");
+      expect(grepBraceOut).toContain("src/components/Card.tsx:1:");
+
+      // bash tool description explicitly names the shell and cwd behavior
+      expect(byName.bash!.description).toMatch(/cmd\.exe|\/bin\/sh|pwsh|bash/i);
+      expect(byName.bash!.description).toMatch(/working directory/i);
 
       // web_fetch tool with HTML stripping
       expect(htmlToReadableText("<h1>Title</h1><script>evil()</script><p>Body &amp; text</p>")).toBe(

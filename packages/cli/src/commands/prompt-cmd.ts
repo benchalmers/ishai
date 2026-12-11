@@ -67,7 +67,7 @@ export const registerPromptAndSkillCommands = (
           enabled: sessionMeta?.enabledSkills ?? config.skills.enabled,
           disabled: sessionMeta?.disabledSkills ?? config.skills.disabled,
         }),
-        env: buildEnvSummary(deps.cwd),
+        env: buildEnvSummary(deps.cwd, { shell: config.tools.shell }),
       });
 
       deps.stdout.write(`${rendered}\n`);

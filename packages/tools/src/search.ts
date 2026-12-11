@@ -5,9 +5,23 @@ import type { ToolDefinition } from "@ishai/core";
 
 const DEFAULT_IGNORES = new Set(["node_modules", ".git", "dist", "coverage"]);
 
-export const globToRegExp = (pattern: string): RegExp => {
-  const normalized = pattern.replace(/\\/g, "/");
-  const escaped = normalized
+export const expandBraces = (pattern: string): readonly string[] => {
+  const openIdx = pattern.indexOf("{");
+  if (openIdx === -1) return [pattern];
+
+  const closeIdx = pattern.indexOf("}", openIdx + 1);
+  if (closeIdx === -1) return [pattern];
+
+  const prefix = pattern.slice(0, openIdx);
+  const body = pattern.slice(openIdx + 1, closeIdx);
+  const suffix = pattern.slice(closeIdx + 1);
+  const options = body.split(",").map((part) => part.trim());
+
+  return options.flatMap((option) => expandBraces(`${prefix}${option}${suffix}`));
+};
+
+const singleGlobToSource = (pattern: string): string =>
+  pattern
     .replace(/[.+^${}()|[\]\\]/g, "\\$&")
     .replace(/\*\*\//g, "__GLOBSTAR_SLASH__")
     .replace(/\*\*/g, "__GLOBSTAR__")
@@ -15,7 +29,20 @@ export const globToRegExp = (pattern: string): RegExp => {
     .replace(/\?/g, "[^/]")
     .replace(/__GLOBSTAR_SLASH__/g, "(?:.*/)?")
     .replace(/__GLOBSTAR__/g, ".*");
-  return new RegExp(`^${escaped}$`);
+
+export const globToRegExp = (pattern: string): RegExp => {
+  const normalized = pattern.replace(/\\/g, "/");
+  const alternatives = expandBraces(normalized).map(singleGlobToSource);
+  const combined =
+    alternatives.length === 1 ? alternatives[0] : `(?:${alternatives.join("|")})`;
+  return new RegExp(`^${combined}$`);
+};
+
+export const includeToRegExp = (include: string): RegExp => {
+  const normalized = include.replace(/\\/g, "/");
+  return normalized.includes("/")
+    ? globToRegExp(normalized)
+    : globToRegExp(`**/${normalized}`);
 };
 
 const walkFiles = async (
@@ -62,7 +89,9 @@ export const createGlobTool = (): ToolDefinition<{
     const matched = allFiles
       .filter((relPath) => regex.test(relPath))
       .slice(0, maxResults ?? 200);
-    return matched.join("\n");
+    return matched.length > 0
+      ? matched.join("\n")
+      : `(no matches for pattern "${pattern}")`;
   },
 });
 
@@ -84,7 +113,7 @@ export const createGrepTool = (): ToolDefinition<{
   execute: async ({ pattern, include, caseInsensitive, maxResults }, ctx) => {
     const flags = caseInsensitive ? "i" : "";
     const matcher = new RegExp(pattern, flags);
-    const includeRegex = include ? globToRegExp(include) : null;
+    const includeRegex = include ? includeToRegExp(include) : null;
     const limit = maxResults ?? 100;
 
     const allFiles = await walkFiles(ctx.cwd, ctx.cwd, 2000);
@@ -108,6 +137,10 @@ export const createGrepTool = (): ToolDefinition<{
       }),
     );
 
-    return matchLists.flat().slice(0, limit).join("\n");
+    const results = matchLists.flat().slice(0, limit);
+    if (results.length > 0) return results.join("\n");
+    return include
+      ? `(no matches for "${pattern}" in "${include}")`
+      : `(no matches for "${pattern}")`;
   },
 });
