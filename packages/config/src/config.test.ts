@@ -158,4 +158,23 @@ describe("@ishai/config", () => {
     expect(DEFAULT_CONFIG.agent.autonomous).toBe(false);
     expect(DEFAULT_CONFIG.webui.enabled).toBe(false);
   });
+
+  it("rejects unknown config keys on save while allowing dynamic record maps", async () => {
+    const dir = await makeTempDir();
+    try {
+      const area = await createConfigArea({ configDir: join(dir, ".ishai") });
+      const badTop = setConfigValue(DEFAULT_CONFIG, "nonexistent", true);
+      await expect(saveConfig(area, badTop)).rejects.toThrow(/unknown config key.*nonexistent/i);
+
+      const badNested = setConfigValue(DEFAULT_CONFIG, "tools.yoolo", true);
+      await expect(saveConfig(area, badNested)).rejects.toThrow(/unknown config key.*tools\.yoolo/i);
+
+      // Dynamic record maps like tools.policy.<tool> remain valid
+      const validPolicy = setConfigValue(DEFAULT_CONFIG, "tools.policy.custom_tool", "allow");
+      const saved = await saveConfig(area, validPolicy);
+      expect(saved.tools.policy.custom_tool).toBe("allow");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

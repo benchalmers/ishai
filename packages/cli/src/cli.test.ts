@@ -883,6 +883,11 @@ describe("@ishai/cli integration", () => {
       await runCli(["--config", cfg, "config", "set", "cli.debug", "true"], { cwd: dir });
       await runCli(["--config", cfg, "config", "set", "cli.json", "true"], { cwd: dir });
 
+      // Unknown config key must fail with an explicit error
+      await expect(
+        runCli(["--config", cfg, "config", "set", "tools.yoolo", "true"], { cwd: dir }),
+      ).rejects.toThrow(/unknown config key.*tools\.yoolo/i);
+
       // Run agent with a sensitive bash command (normally denied in non-TTY) without passing --yolo/--debug/--json
       let step = 0;
       const runFromConfig = await runCli(["--config", cfg, "agent", "test config defaults"], {

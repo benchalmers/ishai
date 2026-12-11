@@ -2,7 +2,21 @@ import { createHConfig, type HConfigClient } from "@hconfig/core";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import type { ZodError } from "zod";
 import { IshaiConfigSchema, DEFAULT_CONFIG, type IshaiConfig } from "./schema.js";
+
+const formatConfigValidationError = (error: ZodError): string =>
+  error.issues
+    .map((issue) => {
+      const prefix = issue.path.length > 0 ? `${issue.path.join(".")}.` : "";
+      if (issue.code === "unrecognized_keys") {
+        const keys = issue.keys.map((k) => `"${prefix}${k}"`).join(", ");
+        return `Unknown config key: ${keys}`;
+      }
+      const pathLabel = issue.path.length > 0 ? issue.path.join(".") : "<root>";
+      return `Invalid config value at "${pathLabel}": ${issue.message}`;
+    })
+    .join("; ");
 
 const CONFIG_LOGICAL_PATH = ".ishai/config.json";
 
@@ -77,7 +91,11 @@ export const saveConfig = async (
   area: ConfigArea,
   config: IshaiConfig,
 ): Promise<IshaiConfig> => {
-  const validated = IshaiConfigSchema.parse(config);
+  const result = IshaiConfigSchema.safeParse(config);
+  if (!result.success) {
+    throw new Error(formatConfigValidationError(result.error));
+  }
+  const validated = result.data;
   await area.hconfig.writeFile(
     CONFIG_LOGICAL_PATH,
     `${JSON.stringify(validated, null, 2)}\n`,
