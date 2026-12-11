@@ -141,4 +141,21 @@ describe("@ishai/config", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("provides config defaults for all CLI options (tools.yolo/auto/readonly, cli flags, agent, webui)", () => {
+    expect(DEFAULT_CONFIG.tools.yolo).toBe(false);
+    expect(DEFAULT_CONFIG.tools.auto).toBe(false);
+    expect(DEFAULT_CONFIG.tools.readonly).toBe(false);
+    expect(DEFAULT_CONFIG.cli).toEqual({
+      quiet: false,
+      verbose: false,
+      debug: false,
+      format: false,
+      json: false,
+      jsonl: false,
+    });
+    expect(DEFAULT_CONFIG.agent.newSession).toBe(false);
+    expect(DEFAULT_CONFIG.agent.autonomous).toBe(false);
+    expect(DEFAULT_CONFIG.webui.enabled).toBe(false);
+  });
 });

@@ -4,19 +4,20 @@
 
 ## Global Flags & Defaults
 
-Every `ishai` command resolves omitted flags from the [`hconfig`](https://github.com/benchalmers/hconfig) hierarchy and built-in defaults.
+**Design Principle:** Every command-line option in `ishai` (except `--config`, which selects the config directory itself) can be controlled via `ishai config set <key> <value>` in the [`hconfig`](https://github.com/benchalmers/hconfig) hierarchy. Explicit CLI flags (including `--no-<flag>` negations for booleans) always take precedence over config defaults: **subcommand flag > global flag > `hconfig` value**.
 
-| Global Flag | Description |
-| --- | --- |
-| `--config <dir>` | Use an ad-hoc `hconfig` directory (config + session state). |
-| `--provider <name>` | Override the active provider. |
-| `--model <id>` | Override the active model. |
-| `-q, --quiet` | Suppress diagnostic output on `stderr`. |
-| `-v, --verbose` | Emit detailed traces on `stderr`. |
-| `-d, --debug` | Emit timestamped debug logs (config, provider, session, LLM & tool timings) on `stderr`. |
-| `-f, --format` | Format output on `stdout` (equivalent to piping through `ishai format`). |
-| `--json` | Emit a single structured JSON result object on `stdout`. |
-| `--jsonl` | Stream structured JSONL events on `stdout`. |
+| Global Flag | Config Key | Description |
+| --- | --- | --- |
+| `--config <dir>` | *(bootstrap)* | Use an ad-hoc `hconfig` directory (config + session state). |
+| `--provider <name>` | `defaultProvider` | Override the active provider. |
+| `--model <id>` | `defaultModel` | Override the active model. |
+| `-q, --quiet` / `--no-quiet` | `cli.quiet` | Suppress diagnostic output on `stderr`. |
+| `-v, --verbose` / `--no-verbose` | `cli.verbose` | Emit detailed traces on `stderr`. |
+| `-d, --debug` / `--no-debug` | `cli.debug` | Emit timestamped debug logs (config, provider, session, LLM & tool timings) on `stderr`. |
+| `-f, --format` / `--no-format` | `cli.format` | Format output on `stdout` (equivalent to piping through `ishai format`). |
+| `--yolo` / `--no-yolo` | `tools.yolo` | Allow all tool calls without permission prompts (bypasses workspace sandbox). |
+| `--json` / `--no-json` | `cli.json` | Emit a single structured JSON result object on `stdout`. |
+| `--jsonl` / `--no-jsonl` | `cli.jsonl` | Stream structured JSONL events on `stdout`. |
 
 ## I/O & Streaming Contract ("Curl for AI")
 
@@ -46,28 +47,28 @@ Initiates or continues a durable, tool-using agent loop.
 ishai agent [options] [<input-or-filename>]
 ```
 
-| Flag | Description |
-| --- | --- |
-| `--new` | Start a brand-new session instead of resuming the last used session. |
-| `--session <id>` | Target a specific `sessionid` (defaults to last used session). |
-| `--from <subid>` | Branch from a specific interaction point (`subid`) within the session while keeping `sessionid` fixed. |
-| `--system <template>` | Inline system prompt template. |
-| `--system-file <path>` | Load system prompt template from a file. |
-| `--system-raw <text>` | Bypass template expansion and use raw system prompt text. |
-| `--auto` | Auto-approve mutating tool calls for this run. |
-| `--yolo` | Allow all tool calls without permission prompts (bypasses workspace sandbox, sensitive commands, and deny rules). |
-| `--readonly` | Restrict tools to read-only operations. |
-| `--autonomous` | Non-interactive mode: auto-selects *"Let agent decide"* on agent questions. |
-| `--webui` | Opt-in: start an inline Web UI server for answering agent questions in the browser (off by default). |
-| `--webui-port <port>` | Port for the inline `--webui` server (defaults to an ephemeral port). |
-| `--codemode` / `--no-codemode` | Enable or disable Code Mode (`codemode` tool + `{{codemode}}` system prompt instructions; enabled by default). |
-| `--subagents` / `--no-subagents` | Enable or disable subagent delegation tools (`subagent_*`) and `{{subagents}}` system prompt instructions (enabled by default). |
-| `--attach <file>` | Attach a file (image, PDF, or text) to the prompt; repeatable (supported on `cat` and `agent`). |
-| `--max-steps <n>` | Maximum agent loop steps (default `20` or `agent.maxSteps` in `hconfig`). |
-| `--verify-completion` / `--no-verify-completion` | Check whether the original goal is complete before ending a turn, continuing automatically if incomplete and unblocked (enabled by default). |
-| `--max-continuations <n>` | Maximum automatic continuations when the goal is incomplete (default `3` or `agent.maxContinuations`). |
-| `--timeout <ms>` | Per-request LLM timeout in milliseconds (supported on `cat` and `agent`). |
-| `--retries <n>` | Retry count on transient 429/5xx errors; fails fast on 401/403/400 (supported on `cat` and `agent`). |
+| Flag | Config Key | Description |
+| --- | --- | --- |
+| `--new` / `--no-new` | `agent.newSession` | Start a brand-new session instead of resuming the last used session. |
+| `--session <id>` | — | Target a specific `sessionid` (defaults to last used session). |
+| `--from <subid>` | — | Branch from a specific interaction point (`subid`) within the session while keeping `sessionid` fixed. |
+| `--system <template>` | `prompts.systemTemplate` | Inline system prompt template. |
+| `--system-file <path>` | `prompts.systemFile` | Load system prompt template from a file. |
+| `--system-raw <text>` | `prompts.systemRaw` | Bypass template expansion and use raw system prompt text. |
+| `--auto` / `--no-auto` | `tools.auto` | Auto-approve mutating tool calls for this run. |
+| `--yolo` / `--no-yolo` | `tools.yolo` | Allow all tool calls without permission prompts (bypasses workspace sandbox, sensitive commands, and deny rules). |
+| `--readonly` / `--no-readonly` | `tools.readonly` | Restrict tools to read-only operations. |
+| `--autonomous` / `--no-autonomous` | `agent.autonomous` | Non-interactive mode: auto-selects *"Let agent decide"* on agent questions. |
+| `--webui` / `--no-webui` | `webui.enabled` | Opt-in: start an inline Web UI server for answering agent questions in the browser (off by default). |
+| `--webui-port <port>` | `webui.port` | Port for the inline `--webui` server (defaults to an ephemeral port). |
+| `--codemode` / `--no-codemode` | `codemode.enabled` | Enable or disable Code Mode (`codemode` tool + `{{codemode}}` system prompt instructions; enabled by default). |
+| `--subagents` / `--no-subagents` | `subagents.enabled` | Enable or disable subagent delegation tools (`subagent_*`) and `{{subagents}}` system prompt instructions (enabled by default). |
+| `--attach <file>` | — | Attach a file (image, PDF, or text) to the prompt; repeatable (supported on `cat` and `agent`). |
+| `--max-steps <n>` | `agent.maxSteps` | Maximum agent loop steps (default `20`). |
+| `--verify-completion` / `--no-verify-completion` | `agent.verifyCompletion` | Check whether the original goal is complete before ending a turn, continuing automatically if incomplete and unblocked (enabled by default). |
+| `--max-continuations <n>` | `agent.maxContinuations` | Maximum consecutive automatic continuations when the goal is incomplete (default `3`). |
+| `--timeout <ms>` | `agent.timeoutMs` | Per-request LLM timeout in milliseconds (supported on `cat` and `agent`). |
+| `--retries <n>` | `agent.retries` | Retry count on transient 429/5xx errors; fails fast on 401/403/400 (supported on `cat` and `agent`). |
 
 - Accepts input from a string argument, a file path, or `stdin`.
 - Logs all turns, tool calls, and outputs to the session's JSONL log inside the `hconfig` state area.

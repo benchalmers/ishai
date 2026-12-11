@@ -39,6 +39,12 @@ describe("@ishai/tools", () => {
     // --yolo allows everything, even deny-configured tools
     expect(evaluateToolPolicy("bash", "exec", policyConfig, { yolo: true })).toBe("allow");
     expect(evaluateToolPolicy("write", "write", policyConfig, { readonly: true, yolo: true })).toBe("allow");
+
+    // config.yolo / config.auto / config.readonly act as defaults, overridable via flags
+    expect(evaluateToolPolicy("bash", "exec", { ...policyConfig, yolo: true }, {})).toBe("allow");
+    expect(evaluateToolPolicy("bash", "exec", { ...policyConfig, yolo: true }, { yolo: false })).toBe("deny");
+    expect(evaluateToolPolicy("write", "write", { ...policyConfig, auto: true }, {})).toBe("allow");
+    expect(evaluateToolPolicy("write", "write", { ...policyConfig, readonly: true }, {})).toBe("deny");
   });
 
   it("allows workspace-scoped write/edit/bash and general web access, while requiring permission for outside-pwd paths and ssh", () => {

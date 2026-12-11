@@ -25,12 +25,19 @@ export const createCliProgram = (deps: CliRuntimeDeps): Command => {
     .option("--provider <name>", "Override active provider")
     .option("--model <id>", "Override active model")
     .option("-q, --quiet", "Suppress diagnostic output on stderr")
+    .option("--no-quiet", "Override cli.quiet config")
     .option("-v, --verbose", "Verbose diagnostic output on stderr")
+    .option("--no-verbose", "Override cli.verbose config")
     .option("-d, --debug", "Emit timestamped debug logs on stderr")
+    .option("--no-debug", "Override cli.debug config")
     .option("-f, --format", "Format output on stdout (equivalent to piping through ishai format)")
+    .option("--no-format", "Override cli.format config")
     .option("--yolo", "Allow all tool calls without permission prompts (bypasses workspace sandbox)")
+    .option("--no-yolo", "Override tools.yolo config")
     .option("--json", "Emit JSON output on stdout")
-    .option("--jsonl", "Emit JSONL event stream on stdout");
+    .option("--no-json", "Override cli.json config")
+    .option("--jsonl", "Emit JSONL event stream on stdout")
+    .option("--no-jsonl", "Override cli.jsonl config");
 
   const getGlobals = (): GlobalCliOptions => program.opts<GlobalCliOptions>();
 

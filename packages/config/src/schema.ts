@@ -45,6 +45,9 @@ export const DEFAULT_SENSITIVE_COMMANDS: readonly string[] = [
 export const ToolsConfigSchema = z.object({
   defaultPolicy: ToolPolicyActionSchema.default("ask"),
   workspaceSandbox: z.boolean().default(true),
+  yolo: z.boolean().default(false),
+  auto: z.boolean().default(false),
+  readonly: z.boolean().default(false),
   shell: z.string().min(1).optional(),
   sensitiveCommands: z.array(z.string()).default([...DEFAULT_SENSITIVE_COMMANDS]),
   policy: z.record(ToolPolicyActionSchema).default({
@@ -76,6 +79,8 @@ export const DEFAULT_SYSTEM_TEMPLATE = [
 
 export const PromptsConfigSchema = z.object({
   systemTemplate: z.string().default(DEFAULT_SYSTEM_TEMPLATE),
+  systemFile: z.string().min(1).optional(),
+  systemRaw: z.string().optional(),
 });
 
 export const UiConfigSchema = z.object({
@@ -122,7 +127,23 @@ export const SubagentsConfigSchema = z.object({
   enabled: z.boolean().default(true),
 });
 
+export const CliConfigSchema = z.object({
+  quiet: z.boolean().default(false),
+  verbose: z.boolean().default(false),
+  debug: z.boolean().default(false),
+  format: z.boolean().default(false),
+  json: z.boolean().default(false),
+  jsonl: z.boolean().default(false),
+});
+
+export const WebUiConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  port: z.number().int().min(0).optional(),
+});
+
 export const AgentRuntimeConfigSchema = z.object({
+  newSession: z.boolean().default(false),
+  autonomous: z.boolean().default(false),
   maxSteps: z.number().int().positive().default(20),
   timeoutMs: z.number().int().positive().optional(),
   retries: z.number().int().min(0).default(0),
@@ -136,9 +157,11 @@ export const IshaiConfigSchema = z.object({
   defaultModel: z.string().optional(),
   providers: z.record(ProviderConfigSchema).default({}),
   plugins: z.record(PluginEntrySchema).default({}),
+  cli: CliConfigSchema.default({}),
   tools: ToolsConfigSchema.default({}),
   prompts: PromptsConfigSchema.default({}),
   ui: UiConfigSchema.default({}),
+  webui: WebUiConfigSchema.default({}),
   skills: SkillsConfigSchema.default({}),
   mcp: McpConfigSchema.default({}),
   webmcp: WebMcpConfigSchema.default({}),

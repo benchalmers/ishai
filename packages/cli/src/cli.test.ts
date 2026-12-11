@@ -855,4 +855,78 @@ describe("@ishai/cli integration", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("allows controlling CLI options via config set and overriding them with --no-* flags", async () => {
+    const dir = await makeTempDir();
+    try {
+      const cfg = join(dir, "cfg");
+      await runCli(
+        [
+          "--config",
+          cfg,
+          "provider",
+          "add",
+          "mock",
+          "--type",
+          "openai-compat",
+          "--base-url",
+          "https://example.com/v1",
+          "--default-model",
+          "mock-1",
+        ],
+        { cwd: dir },
+      );
+      await runCli(["--config", cfg, "provider", "default", "mock"], { cwd: dir });
+
+      // Enable yolo, debug, and json via config set
+      await runCli(["--config", cfg, "config", "set", "tools.yolo", "true"], { cwd: dir });
+      await runCli(["--config", cfg, "config", "set", "cli.debug", "true"], { cwd: dir });
+      await runCli(["--config", cfg, "config", "set", "cli.json", "true"], { cwd: dir });
+
+      // Run agent with a sensitive bash command (normally denied in non-TTY) without passing --yolo/--debug/--json
+      let step = 0;
+      const runFromConfig = await runCli(["--config", cfg, "agent", "test config defaults"], {
+        cwd: dir,
+        overrides: {
+          createLlm: () => async ({ onTextDelta }) => {
+            step += 1;
+            if (step === 1) {
+              return {
+                text: "",
+                toolCalls: [{ id: "tc-1", name: "bash", args: { command: "node -e \"console.log('yolo-ok')\"" } }],
+              };
+            }
+            onTextDelta("done");
+            return { text: "done", toolCalls: [] };
+          },
+        },
+      });
+
+      // cli.debug=true emitted debug logs on stderr
+      expect(runFromConfig.stderr).toContain("[debug");
+      // cli.json=true emitted JSON on stdout
+      const parsed = JSON.parse(runFromConfig.stdout) as { text: string; toolResults: Array<{ isError: boolean; output: string }> };
+      expect(parsed.text).toBe("done");
+      expect(parsed.toolResults[0]?.isError).toBe(false);
+      expect(parsed.toolResults[0]?.output).toContain("yolo-ok");
+
+      // CLI --no-json and --no-debug override config values back off
+      const runOverridden = await runCli(
+        ["--config", cfg, "--no-debug", "agent", "--no-json", "--no-verify-completion", "override test"],
+        {
+          cwd: dir,
+          overrides: {
+            createLlm: () => async ({ onTextDelta }) => {
+              onTextDelta("plain-reply");
+              return { text: "plain-reply", toolCalls: [] };
+            },
+          },
+        },
+      );
+      expect(runOverridden.stderr).not.toContain("[debug");
+      expect(runOverridden.stdout).toBe("plain-reply");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

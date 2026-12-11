@@ -93,7 +93,9 @@ export const registerRunCommands = (
     .option("--timeout <ms>", "Request timeout in milliseconds")
     .option("--retries <n>", "Retry count on transient 429/5xx errors")
     .option("-f, --format", "Format output (equivalent to piping through ishai format)")
+    .option("--no-format", "Disable formatted output")
     .option("--json", "Emit JSON output")
+    .option("--no-json", "Disable JSON output")
     .action(
       async (
         filename: string | undefined,
@@ -109,10 +111,11 @@ export const registerRunCommands = (
         },
       ) => {
         const globals = getGlobals();
-        const debug = createDebugLogger(Boolean(globals.debug), deps.stderr);
         const area = await openArea();
         const config = await loadConfig(area);
         const secrets = await loadSecrets(area);
+        const useDebug = globals.debug ?? config.cli.debug;
+        const debug = createDebugLogger(useDebug, deps.stderr);
 
         debug.log("config", "resolved hconfig area", {
           currentDir: area.currentDir,
@@ -154,8 +157,8 @@ export const registerRunCommands = (
           ? Number.parseInt(opts.retries, 10)
           : config.agent.retries;
 
-        const useJson = Boolean(opts.json || globals.json);
-        const useFormat = Boolean(opts.format || globals.format) && !useJson;
+        const useJson = opts.json ?? globals.json ?? config.cli.json;
+        const useFormat = (opts.format ?? globals.format ?? config.cli.format) && !useJson;
         const runner = deps.streamCat ?? streamCatCompletion;
         const startedAt = Date.now();
         const text = await runner({
@@ -198,6 +201,7 @@ export const registerRunCommands = (
     .command("agent [input]")
     .description(CLI_MESSAGES.agentDesc)
     .option("--new", "Start a brand-new session instead of resuming last used")
+    .option("--no-new", "Resume the last session (overrides agent.newSession)")
     .option("--session <id>", "Target a specific session ID")
     .option("--from <subid>", "Branch from a specific interaction point subid")
     .option("--provider <provider>", "Provider override")
@@ -206,10 +210,15 @@ export const registerRunCommands = (
     .option("--system-file <path>", "Load system prompt template from file")
     .option("--system-raw <text>", "Use raw system prompt without template rendering")
     .option("--auto", "Auto-approve allowed/ask tools")
+    .option("--no-auto", "Disable auto-approval (overrides tools.auto)")
     .option("--yolo", "Allow all tool calls without permission prompts (bypasses workspace sandbox)")
+    .option("--no-yolo", "Disable yolo mode (overrides tools.yolo)")
     .option("--readonly", "Restrict tools to read-only operations")
+    .option("--no-readonly", "Disable read-only mode (overrides tools.readonly)")
     .option("--autonomous", "Auto-select 'Let agent decide' on agent questions")
+    .option("--no-autonomous", "Disable autonomous question handling (overrides agent.autonomous)")
     .option("--webui", "Start an inline Web UI server for answering agent questions (off by default)")
+    .option("--no-webui", "Disable inline Web UI server (overrides webui.enabled)")
     .option("--webui-port <port>", "Port for inline --webui server (defaults to ephemeral port)")
     .option("--codemode", "Enable Code Mode tool and system prompt instructions")
     .option("--no-codemode", "Disable Code Mode tool and system prompt instructions")
@@ -223,8 +232,11 @@ export const registerRunCommands = (
     .option("--timeout <ms>", "Per-request LLM timeout in milliseconds")
     .option("--retries <n>", "Retry count on transient 429/5xx errors")
     .option("-f, --format", "Format output (equivalent to piping through ishai format)")
+    .option("--no-format", "Disable formatted output (overrides cli.format)")
     .option("--json", "Emit final JSON result")
+    .option("--no-json", "Disable JSON output (overrides cli.json)")
     .option("--jsonl", "Emit JSONL event stream")
+    .option("--no-jsonl", "Disable JSONL output (overrides cli.jsonl)")
     .action(
       async (
         inputArg: string | undefined,
@@ -257,11 +269,13 @@ export const registerRunCommands = (
         },
       ) => {
         const globals = getGlobals();
-        const debug = createDebugLogger(Boolean(globals.debug), deps.stderr);
         const area = await openArea();
         const config = await loadConfig(area);
         const secrets = await loadSecrets(area);
         const store = createSessionStore(area.stateDir);
+        const useQuiet = globals.quiet ?? config.cli.quiet;
+        const useDebug = globals.debug ?? config.cli.debug;
+        const debug = createDebugLogger(useDebug, deps.stderr);
 
         debug.log("config", "resolved hconfig area", {
           currentDir: area.currentDir,
@@ -272,9 +286,10 @@ export const registerRunCommands = (
           allowLiteralString: true,
         });
 
-        // Resume-by-default unless --new is passed
+        // Resume-by-default unless --new / agent.newSession is enabled
+        const useNewSession = opts.new ?? config.agent.newSession;
         const last = await getLastSession(store);
-        const sessionMeta = opts.new
+        const sessionMeta = useNewSession
           ? await createSession(store)
           : opts.session
             ? (await getSessionMeta(store, opts.session)) ?? (await createSession(store, opts.session))
@@ -316,7 +331,8 @@ export const registerRunCommands = (
 
         const kernel = createIshaiKernel({ cwd: deps.cwd });
 
-        const nonInteractive = Boolean(opts.autonomous || !deps.isTTY);
+        const useAutonomous = opts.autonomous ?? config.agent.autonomous;
+        const nonInteractive = Boolean(useAutonomous || !deps.isTTY);
         const defaultQuestionUi = createTerminalQuestionUi({
           input: deps.stdin,
           output: deps.stderr,
@@ -380,9 +396,9 @@ export const registerRunCommands = (
             tool.category,
             config.tools,
             {
-              auto: opts.auto,
-              readonly: opts.readonly,
-              yolo: Boolean(opts.yolo || globals.yolo),
+              auto: opts.auto ?? config.tools.auto,
+              readonly: opts.readonly ?? config.tools.readonly,
+              yolo: opts.yolo ?? globals.yolo ?? config.tools.yolo,
             },
             { cwd: deps.cwd, args },
           );
@@ -448,8 +464,11 @@ export const registerRunCommands = (
         }
 
         let inlineWebUi: WebUiServer | null = null;
-        if (opts.webui) {
-          const requestedPort = opts.webuiPort ? Number.parseInt(opts.webuiPort, 10) : 0;
+        const useWebUi = opts.webui ?? config.webui.enabled;
+        if (useWebUi) {
+          const requestedPort = opts.webuiPort
+            ? Number.parseInt(opts.webuiPort, 10)
+            : (config.webui.port ?? 0);
           inlineWebUi = await startWebUiServer({
             host: "127.0.0.1",
             port: requestedPort,
@@ -463,7 +482,7 @@ export const registerRunCommands = (
               services.registry.registerQuestionUi(inlineWebUi!.askQuestion);
             },
           });
-          if (!globals.quiet) {
+          if (!useQuiet) {
             deps.stderr.write(`[webui] listening at ${inlineWebUi.url}\n`);
           }
         }
@@ -474,7 +493,7 @@ export const registerRunCommands = (
           (chain, entry) =>
             chain.then(() =>
               kernel.load(entry.specifier, { options: entry.options }).catch((err) => {
-                if (!globals.quiet) {
+                if (!useQuiet) {
                   deps.stderr.write(`[plugin-warn] failed to load ${entry.specifier}: ${String(err)}\n`);
                 }
               }),
@@ -533,9 +552,11 @@ export const registerRunCommands = (
 
         try {
           const systemPrompt = await (async (): Promise<string> => {
-            if (opts.systemRaw) return opts.systemRaw;
-            const template = opts.systemFile
-              ? await readFile(resolve(deps.cwd, opts.systemFile), "utf8")
+            const rawSystem = opts.systemRaw ?? config.prompts.systemRaw;
+            if (rawSystem !== undefined) return rawSystem;
+            const systemFile = opts.systemFile ?? config.prompts.systemFile;
+            const template = systemFile
+              ? await readFile(resolve(deps.cwd, systemFile), "utf8")
               : opts.system ?? config.prompts.systemTemplate;
 
             const agentsEntries = await discoverAgentsMd({ cwd: deps.cwd, homeDir: deps.homeDir });
@@ -561,9 +582,10 @@ export const registerRunCommands = (
             });
           })();
 
-          const useJson = Boolean(opts.json || globals.json);
-          const useJsonl = Boolean(opts.jsonl || globals.jsonl);
-          const useFormat = Boolean(opts.format || globals.format) && !useJson && !useJsonl;
+          const useJson = opts.json ?? globals.json ?? config.cli.json;
+          const useJsonl = opts.jsonl ?? globals.jsonl ?? config.cli.jsonl;
+          const useFormat =
+            (opts.format ?? globals.format ?? config.cli.format) && !useJson && !useJsonl;
           const customFormatter = kernel.registry.getFormatter("default");
 
           const onEvent = (event: AgentEvent): void => {
@@ -582,7 +604,7 @@ export const registerRunCommands = (
               deps.stdout.write(event.delta);
               return;
             }
-            if (!globals.quiet && !useJson) {
+            if (!useQuiet && !useJson) {
               if (event.type === "tool-call") {
                 deps.stderr.write(`[tool] ${event.name} ${JSON.stringify(event.args)}\n`);
               } else if (event.type === "steer") {
@@ -718,7 +740,7 @@ export const registerRunCommands = (
                 2,
               )}\n`,
             );
-          } else if (!useJsonl && !globals.quiet) {
+          } else if (!useJsonl && !useQuiet) {
             deps.stderr.write(CLI_MESSAGES.sessionHeader(sessionMeta.sessionId, savedNode.subId));
           }
         } finally {

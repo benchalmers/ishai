@@ -18,6 +18,9 @@ export interface PolicyConfig {
   readonly defaultPolicy: PolicyAction;
   readonly policy: Readonly<Record<string, PolicyAction>>;
   readonly workspaceSandbox?: boolean;
+  readonly yolo?: boolean;
+  readonly auto?: boolean;
+  readonly readonly?: boolean;
   readonly sensitiveCommands?: readonly string[];
 }
 
@@ -156,15 +159,18 @@ export const evaluateToolPolicy = (
   flags: PolicyFlags,
   context?: PolicyEvalContext,
 ): PolicyAction => {
-  if (flags.yolo) return "allow";
+  const isYolo = flags.yolo ?? config.yolo ?? false;
+  if (isYolo) return "allow";
 
-  if (flags.readonly && category !== "read" && category !== "interactive") {
+  const isReadonly = flags.readonly ?? config.readonly ?? false;
+  if (isReadonly && category !== "read" && category !== "interactive") {
     return "deny";
   }
 
   const configured = config.policy[toolName] ?? config.defaultPolicy;
   if (configured === "deny") return "deny";
-  if (flags.auto) return "allow";
+  const isAuto = flags.auto ?? config.auto ?? false;
+  if (isAuto) return "allow";
 
   const sandboxEnabled = config.workspaceSandbox ?? false;
   if (sandboxEnabled && context?.cwd) {
